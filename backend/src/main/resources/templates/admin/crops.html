@@ -1,0 +1,64 @@
+<div class="admin-card">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <input class="form-control" style="width:260px" id="acropKw" placeholder="🔍 搜索作物名称..." onkeyup="load(1)">
+        <button class="btn-ad" onclick="add()"><i class="bi bi-plus-lg me-1"></i>新增作物</button>
+    </div>
+    <div class="table-responsive">
+        <table class="table ad-table align-middle">
+            <thead><tr><th>名称</th><th>低温℃</th><th>高温℃</th><th>低湿%</th><th>高湿%</th><th>光照</th><th>天数</th><th>干旱mm</th><th>洪涝mm</th><th style="width:120px">操作</th></tr></thead>
+            <tbody id="acropTbody"></tbody>
+        </table>
+    </div>
+    <div class="ad-pager mt-2" id="acropPager"></div>
+</div>
+<!-- 弹窗 -->
+<div class="modal fade" id="cropModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content" style="border-radius:18px;border:none">
+    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-flower1 me-1"></i>作物信息</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body ad-form" id="cropModalBody"></div>
+    <div class="modal-footer border-0"><button class="btn-ad-ghost" data-bs-dismiss="modal">取消</button><button class="btn-ad" id="cropSaveBtn">保存</button></div>
+</div></div></div>
+<script>
+var cur=1,editId=null;
+function load(p){
+    cur=p||1;
+    var kw=document.getElementById('acropKw').value;
+    fetch('/web/crop/page?pageNum='+cur+'&pageSize=50&cropName='+encodeURIComponent(kw)).then(r=>r.json()).then(d=>{
+        if(d.code!==200)return;
+        var rows='';
+        d.farmData.forEach(function(c){
+            rows+='<tr><td class="fw-semibold">'+c.cropName+'</td><td>'+c.tempMin+'</td><td>'+c.tempMax+'</td><td>'+c.humidityMin+'</td><td>'+c.humidityMax+'</td><td>'+c.lightMin+'~'+c.lightMax+'</td><td>'+c.growthDays+'</td><td>'+(c.droughtThreshold||'-')+'</td><td>'+(c.floodThreshold||'-')+'</td><td><button class="btn-ad-ghost btn-sm me-1" onclick="edit('+c.cropId+')">编辑</button><button class="btn-ad-danger btn-sm" onclick="del('+c.cropId+')">删除</button></td></tr>';
+        });
+        document.getElementById('acropTbody').innerHTML=rows||'<tr><td colspan=10 class="text-center text-muted py-4">暂无数据</td></tr>';
+        var pages=Math.ceil((d.farmData?d.farmData.length:0)/50)||1;
+        var ph='';if(pages>1)for(var i=1;i<=pages;i++)ph+='<button class="'+(i===cur?'on':'')+'" onclick="load('+i+')">'+i+'</button>';
+        document.getElementById('acropPager').innerHTML=ph;
+    });
+}
+function add(){editId=null;document.getElementById('cropModalBody').innerHTML=formHtml('','','','','','','','','','','','');new bootstrap.Modal('#cropModal').show()}
+function edit(id){
+    fetch('/web/crop/'+id).then(r=>r.json()).then(d=>{
+        if(d.code!==200)return;var c=d.farmData;editId=id;
+        document.getElementById('cropModalBody').innerHTML=formHtml(c.cropName,c.tempMin,c.tempMax,c.humidityMin,c.humidityMax,c.lightMin,c.lightMax,c.growthDays,c.droughtThreshold||'',c.floodThreshold||'',c.cropDesc||'',c.cropImage||'');
+        new bootstrap.Modal('#cropModal').show();
+    });
+}
+function formHtml(a,b,c,d,e,f,g,h,i,j,k,img){
+    return '<div class="row g-2">'+field('作物名称',a,0)+field('低温℃',b,1)+field('高温℃',c,2)+field('低湿%',d,3)+field('高湿%',e,4)+field('光照低',f,5)+field('光照高',g,6)+field('天数',h,7)+field('干旱mm',i,8)+field('洪涝mm',j,9)+field('描述',k,10)+field('实拍图片URL',img,11)+'</div><div class="mb-2"><label class="form-label small mb-1">或本地上传</label><input type="file" class="form-control form-control-sm" accept="image/*" onchange="uploadFile(this)"></div>';
+}
+function field(l,v,n){var t=n===11?'text':'number';return '<div class="col-6 mb-2"><label class="form-label small mb-1">'+l+'</label><input class="form-control form-control-sm" id="cf'+n+'" value="'+v+'"></div>'}
+function v(n){return document.getElementById('cf'+n).value}
+function uploadFile(input){
+    var f=input.files[0];if(!f)return;
+    var fd=new FormData();fd.append('file',f);
+    fetch('/web/upload/image',{method:'POST',body:fd}).then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){document.getElementById('cf11').value=d.farmData;alert('上传成功')}else{alert(d?d.msg:'失败')}
+    }).catch(function(){alert('上传失败')});
+}
+function del(id){if(confirm('确认删除？'))fetch('/web/crop/remove/'+id,{method:'DELETE'}).then(r=>r.json()).then(d=>{if(d.code===200){load(cur);alert('已删除')}else alert(d.msg)})}
+document.getElementById('cropSaveBtn').onclick=function(){
+    var d={cropName:v(0),tempMin:parseFloat(v(1)),tempMax:parseFloat(v(2)),humidityMin:parseFloat(v(3)),humidityMax:parseFloat(v(4)),lightMin:parseInt(v(5))||0,lightMax:parseInt(v(6))||120000,growthDays:parseInt(v(7)),droughtThreshold:v(8)?parseFloat(v(8)):null,floodThreshold:v(9)?parseFloat(v(9)):null,cropDesc:v(10),cropImage:v(11)};
+    if(editId){d.cropId=editId;fetch('/web/crop/modify',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.json()).then(x=>{if(x.code===200){bootstrap.Modal.getInstance('#cropModal').hide();load(cur);alert('已更新')}else alert(x.msg)})}
+    else{fetch('/web/crop/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.json()).then(x=>{if(x.code===200){bootstrap.Modal.getInstance('#cropModal').hide();load(1);alert('新增成功')}else alert(x.msg)})}
+};
+load(1);
+</script>

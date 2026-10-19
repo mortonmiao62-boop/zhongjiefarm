@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhongjie.farm.mapper.GrowthRecordMapper">
+
+    <resultMap id="growthMap" type="com.zhongjie.farm.entity.GrowthRecord">
+        <id column="record_id" property="recordId"/>
+        <result column="plot_id" property="plotId"/>
+        <result column="crop_id" property="cropId"/>
+        <result column="stage" property="stage"/>
+        <result column="record_time" property="recordTime"/>
+        <result column="description" property="description"/>
+        <result column="image" property="image"/>
+        <result column="operator" property="operator"/>
+        <result column="create_time" property="createTime"/>
+        <result column="plot_code" property="plotCode"/>
+        <result column="crop_name" property="cropName"/>
+    </resultMap>
+
+    <sql id="joinCols">
+        g.record_id, g.plot_id, g.crop_id, g.stage, g.record_time, g.description,
+        g.image, g.operator, g.create_time, p.plot_code, c.crop_name
+    </sql>
+
+    <select id="selectByPlotId" resultMap="growthMap">
+        SELECT <include refid="joinCols"/> FROM growth_record g
+        LEFT JOIN land_plot p ON g.plot_id = p.plot_id
+        LEFT JOIN crop_type c ON g.crop_id = c.crop_id
+        WHERE g.plot_id = #{plotId}
+        ORDER BY g.record_time ASC
+    </select>
+    <select id="selectPage" resultMap="growthMap">
+        SELECT <include refid="joinCols"/> FROM growth_record g
+        LEFT JOIN land_plot p ON g.plot_id = p.plot_id
+        LEFT JOIN crop_type c ON g.crop_id = c.crop_id
+        <where>
+            <if test="plotId != null">AND g.plot_id = #{plotId}</if>
+            <if test="stage != null and stage != ''">AND g.stage = #{stage}</if>
+        </where>
+        ORDER BY g.record_time DESC
+    </select>
+    <insert id="insertOne" parameterType="com.zhongjie.farm.entity.GrowthRecord" useGeneratedKeys="true" keyProperty="recordId">
+        INSERT INTO growth_record (plot_id, crop_id, stage, record_time, description, image, operator)
+        VALUES (#{plotId}, #{cropId}, #{stage}, #{recordTime}, #{description}, #{image}, #{operator})
+    </insert>
+    <update id="updateById" parameterType="com.zhongjie.farm.entity.GrowthRecord">
+        UPDATE growth_record
+        SET plot_id = #{plotId}, crop_id = #{cropId}, stage = #{stage},
+            description = #{description}, image = #{image}, operator = #{operator}
+        WHERE record_id = #{recordId}
+    </update>
+    <delete id="deleteById">
+        DELETE FROM growth_record WHERE record_id = #{recordId}
+    </delete>
+
+</mapper>

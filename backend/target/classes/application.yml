@@ -1,0 +1,48 @@
+server:
+  port: 8088
+  tomcat:
+    uri-encoding: UTF-8
+
+logging:
+  level:
+    com.zhongjie: DEBUG
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+  datasource:
+    url: jdbc:mysql://localhost:3306/zhongjie_farm?characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+    username: root
+    password: ${DB_PASSWORD:123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  thymeleaf:
+    cache: false
+    prefix: classpath:/templates/
+    suffix: .html
+    encoding: UTF-8
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.zhongjie.farm.entity
+  configuration:
+    map-underscore-to-camel-case: true
+
+pagehelper:
+  helper-dialect: mysql
+  reasonable: true
+  support-methods-arguments: true
+
+ai:
+  weather:
+    api-key: ${WEATHER_API_KEY:}
+  bailian:
+    api-key: ${BAILIAN_API_KEY:}
+    app-id: ${BAILIAN_APP_ID:}
+  dashscope:
+    api-key: ${DASHSCOPE_API_KEY:}
+    chat-model: qwen-plus
+    vision-model: qwen-vl-plus
+  polish:
+    enabled: false   # 生成种植方案时是否用百炼润色；false=用规则原文不烧token，true=百炼润色（失败自动回退）

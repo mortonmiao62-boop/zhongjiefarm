@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>农作物百科 · 种界农田</title>
+    <link href="/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/farm.css">
+    <style>
+        :root{--green:#16a34a;--green-dk:#14532d;--green-lt:#dcfce7}
+        .crop-layout{display:flex;min-height:calc(100vh - 66px)}
+        .crop-main{flex:1;padding:28px;max-width:calc(100% - 420px)}
+        .crop-main .fj-card{cursor:pointer}
+        /* AI 侧边栏 */
+        .ai-panel{width:400px;background:#fff;border-left:1px solid #eef2ee;display:flex;flex-direction:column;position:sticky;top:66px;height:calc(100vh - 66px);transition:width 0.3s;box-shadow:-6px 0 24px rgba(17,24,39,.03)}
+        .ai-panel-hd{background:linear-gradient(135deg,#14532d,#16a34a);padding:20px 20px;color:#fff;position:relative;overflow:hidden}
+        .ai-panel-hd::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.08)}
+        .ai-panel-hd .ai-title{font-size:17px;font-weight:800;display:flex;align-items:center;gap:10px}
+        .ai-panel-hd .ai-sub{font-size:12px;opacity:.8;margin-top:5px}
+        .ai-panel-bd{flex:1;overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:14px;background:linear-gradient(180deg,#f7faf7,#fbfdfb)}
+        .ai-panel-bd .msg{display:flex;gap:10px;animation:fadeIn .3s}
+        .ai-panel-bd .msg.bot{flex-direction:row}.ai-panel-bd .msg.user{flex-direction:row-reverse}
+        .ai-panel-bd .msg .avatar{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;box-shadow:0 3px 8px rgba(0,0,0,.06)}
+        .ai-panel-bd .msg.bot .avatar{background:linear-gradient(135deg,#16a34a,#22c55e)}.ai-panel-bd .msg.user .avatar{background:#e2e8f0}
+        .ai-panel-bd .msg .bubble{max-width:76%;padding:11px 15px;border-radius:15px;font-size:13px;line-height:1.75;word-break:break-word}
+        .ai-panel-bd .msg.bot .bubble{background:#fff;border:1px solid #eef2ee;border-radius:4px 15px 15px 15px;color:#334155;box-shadow:0 3px 10px rgba(17,24,39,.04)}
+        .ai-panel-bd .msg.user .bubble{background:linear-gradient(135deg,#dcfce7,#bbf7d0);border-radius:15px 4px 15px 15px;color:#14532d}
+        .ai-panel-bd .msg .time{font-size:10px;color:#b7c2bb;margin-top:3px}
+        .ai-panel-ft{padding:14px 16px;border-top:1px solid #eef2ee;display:flex;gap:8px;background:#fff}
+        .ai-panel-ft input{flex:1;border:1px solid #e2e8f0;border-radius:22px;padding:11px 18px;font-size:13px;outline:none;transition:border .2s,box-shadow .2s}
+        .ai-panel-ft input:focus{border-color:#16a34a;box-shadow:0 0 0 .2rem rgba(22,163,74,.12)}
+        .ai-panel-ft button{background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;border:none;border-radius:22px;padding:11px 22px;cursor:pointer;font-size:13px;font-weight:700;transition:transform .18s,box-shadow .18s;box-shadow:0 6px 14px rgba(22,163,74,.28)}
+        .ai-panel-ft button:hover{transform:translateY(-1px);box-shadow:0 10px 20px rgba(22,163,74,.34)}
+        .ai-panel-ft .ai-hint{font-size:11px;color:#9ca3af;text-align:center;margin-top:6px;width:100%}
+        .ai-clear{font-size:11px;color:#b7e8c4;cursor:pointer;margin-left:auto}
+        .ai-clear:hover{color:#fff}
+        @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+        .typing-dot{display:inline-block;width:6px;height:6px;background:#94a3b8;border-radius:50%;animation:blink 1.4s infinite;margin:0 2px}
+        .typing-dot:nth-child(2){animation-delay:.2s}.typing-dot:nth-child(3){animation-delay:.4s}
+        @keyframes blink{0%,100%{opacity:.2}50%{opacity:1}}
+        .tag-row{display:flex;flex-wrap:wrap;gap:7px;padding:12px 16px 4px;background:#fff}
+        .tag-row .ai-tag{padding:6px 14px;background:#f0fdf4;color:#166534;border-radius:999px;font-size:12px;cursor:pointer;transition:all .15s;border:1px solid #dcfce7}
+        .tag-row .ai-tag:hover{background:#dcfce7;border-color:#86efac}
+        @media(max-width:992px){.crop-layout{flex-direction:column}.crop-main{max-width:100%}.ai-panel{width:100%;height:420px;position:relative;top:0}}
+    </style>
+</head>
+<body>
+<div th:replace="fragments/portal-header :: header"></div>
+
+<div class="crop-layout">
+    <!-- 左侧：作物卡片区 -->
+    <div class="crop-main">
+        <div class="fj-section-title mb-3">📚 农作物百科<span class="sub">科学种植参数全收录</span></div>
+        <div class="fj-card fj-card-pad mb-4">
+            <div class="row g-2 align-items-center">
+                <div class="col-md-5"><input class="form-control" id="cropSearch" placeholder="🔍 搜索作物名称..." oninput="filter()"></div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-3" id="catTags">
+                <span class="fj-tag on" style="cursor:pointer" onclick="setCat('')">全部</span>
+                <span class="fj-tag" style="cursor:pointer" onclick="setCat('粮食')">🌾 粮食</span>
+                <span class="fj-tag" style="cursor:pointer" onclick="setCat('蔬菜')">🥬 蔬菜</span>
+                <span class="fj-tag" style="cursor:pointer" onclick="setCat('经济')">🌿 经济</span>
+                <span class="fj-tag" style="cursor:pointer" onclick="setCat('水果')">🍓 水果</span>
+            </div>
+        </div>
+        <div class="row g-3" id="cropGrid"><div class="col-12 fj-empty"><span class="ico">🌱</span>加载中...</div></div>
+        <p class="text-center text-muted small mt-4 mb-5">共 <span id="cropCount">0</span> 种作物已收录 · 数据持续更新中</p>
+
+        <div class="fj-card fj-card-pad mb-5" style="background:linear-gradient(135deg,#fffdf5,#f0fdf4)">
+            <h5 class="fw-bold mb-3" style="color:var(--fj-green-dark)">📅 当月种植推荐 · <span class="text-muted" id="curMonthName"></span></h5>
+            <div class="row g-2" id="seasonCrops"></div>
+        </div>
+    </div>
+
+    <!-- 右侧：AI 问答面板 -->
+    <div class="ai-panel" id="aiPanel">
+        <div class="ai-panel-hd ai-hide">
+            <div class="ai-title">🤖 农小帮
+                <span class="ai-clear" onclick="toggleAIHistory()">历史</span>
+                <span class="ai-clear" onclick="newAIChat()">＋新对话</span>
+            </div>
+            <div class="ai-sub">基于农业知识库 · 支持作物种植、施肥、病虫害问答</div>
+        </div>
+        <div class="tag-row ai-hide">
+            <span class="ai-tag" onclick="quickAsk('冬小麦什么时候播种')">冬小麦播种</span>
+            <span class="ai-tag" onclick="quickAsk('玉米怎么施肥')">玉米施肥</span>
+            <span class="ai-tag" onclick="quickAsk('蚜虫怎么防治')">蚜虫防治</span>
+            <span class="ai-tag" onclick="quickAsk('大棚黄瓜病害')">黄瓜病害</span>
+            <span class="ai-tag" onclick="quickAsk('潍坊适合种什么')">潍坊种植</span>
+            <span class="ai-tag" onclick="quickAsk('番茄怎么种植')">番茄种植</span>
+        </div>
+        <div class="ai-panel-bd" id="aiHistBd" style="display:none;background:#fff;max-height:300px;overflow-y:auto"></div>
+        <div class="ai-panel-bd" id="aiBd"></div>
+        <div class="ai-panel-ft">
+            <div style="flex:1;display:flex;flex-direction:column">
+                <input id="aiInput" placeholder="输入您想了解的农业问题..." onkeydown="if(event.key==='Enter')askAi()">
+                <div class="ai-hint">💡 试试输入：小麦施肥、玉米病虫害、土壤改良</div>
+            </div>
+            <button onclick="askAi()">发送</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="cropModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:20px;border:none;box-shadow:0 24px 60px rgba(0,0,0,.18)">
+    <div class="modal-header border-0 pb-0"><h5 class="modal-title fw-bold" style="color:var(--fj-green-dark)" id="cropModalTitle">作物详情</h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body pt-2" id="cropModalBody"></div>
+</div></div></div>
+
+<div th:replace="fragments/portal-footer :: footer"></div>
+
+<script src="/js/bootstrap.bundle.min.js"></script>
+<script>
+var allCrops=[],curCat='';
+var CAT_MAP={'冬小麦':'粮食','夏玉米':'粮食','水稻':'粮食','大豆':'粮食','马铃薯':'粮食','黄瓜':'蔬菜','番茄':'蔬菜','辣椒':'蔬菜','茄子':'蔬菜','大白菜':'蔬菜','胡萝卜':'蔬菜','大蒜':'蔬菜','棉花':'经济','花生':'经济','草莓':'水果','葡萄':'水果'};
+var EMOJI={'冬小麦':'🌾','夏玉米':'🌽','水稻':'🌾','大豆':'🫘','马铃薯':'🥔','黄瓜':'🥒','番茄':'🍅','辣椒':'🌶️','茄子':'🍆','大白菜':'🥬','胡萝卜':'🥕','大蒜':'🧄','棉花':'☁️','花生':'🥜','草莓':'🍓','葡萄':'🍇'};
+function diffLabel(d){return d<=90?'⭐':d<=130?'⭐⭐':d<=180?'⭐⭐⭐':'⭐⭐⭐⭐'}
+function cropCat(c){return CAT_MAP[c.cropName]||'其他'}
+
+function loadCrops(){
+    fetch('/web/crop/all?t='+Date.now()).then(r=>r.json()).then(d=>{
+        if(d&&d.code===200&&d.farmData&&d.farmData.length){allCrops=d.farmData;render(allCrops);document.getElementById('cropCount').textContent=allCrops.length}
+        else{document.getElementById('cropGrid').innerHTML='<div class="col-12 fj-empty"><span class="ico">🌱</span>暂无作物数据，请先在<a href="/admin/login">后台</a>添加作物</div>'}
+    }).catch(function(){document.getElementById('cropGrid').innerHTML='<div class="col-12 text-center text-danger py-5">加载失败</div>'});
+}
+
+function render(arr){
+    if(!arr||!arr.length){document.getElementById('cropGrid').innerHTML='<div class="col-12 fj-empty"><span class="ico">🔍</span>暂无匹配作物</div>';document.getElementById('cropCount').textContent='0';return}
+    document.getElementById('cropCount').textContent=arr.length;
+    var h='';
+    arr.forEach(function(c){
+        var emoji=EMOJI[c.cropName]||'🌱';
+        var top='<div style="height:150px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);display:flex;align-items:center;justify-content:center;font-size:52px">'+emoji+'</div>';
+        if(c.cropImage) top='<img src="'+c.cropImage+'" class="fj-img-top">';
+        h+='<div class="col-md-3"><div class="fj-card h-100" onclick="detail('+c.cropId+')">'+top+'<div class="card-body text-center"><h6 class="fw-bold mb-1" style="color:var(--fj-green-dark)">'+c.cropName+'</h6><span class="fj-badge fj-badge-gray mb-2">'+cropCat(c)+' · '+diffLabel(c.growthDays)+'</span><div class="d-flex justify-content-around small text-muted"><span>🌡️ '+c.tempMin+'~'+c.tempMax+'℃</span><span>💧 '+c.humidityMin+'~'+c.humidityMax+'%</span></div><div class="small text-muted mt-1">📅 '+c.growthDays+'天 · ☀️ '+c.lightMin+'~'+c.lightMax+'lx</div></div></div></div>';
+    });
+    document.getElementById('cropGrid').innerHTML=h;
+}
+
+function setCat(c){curCat=c;filter();syncTags();}
+function syncTags(){
+    var tags=document.getElementById('catTags').children;
+    for(var i=0;i<tags.length;i++){var t=tags[i];var v=t.textContent.replace(/[^一-龥]/g,'');if((v==='全部'&&curCat==='')||v===curCat)t.className='fj-tag on';else t.className='fj-tag';}
+}
+function filter(){
+    var kw=document.getElementById('cropSearch').value.toLowerCase();
+    var arr=allCrops.filter(function(c){
+        var m=kw?c.cropName.toLowerCase().indexOf(kw)>=0:true;
+        if(curCat) m=m&&cropCat(c)===curCat;
+        return m;
+    });
+    render(arr);
+}
+function detail(id){
+    var c=allCrops.find(function(x){return x.cropId===id});if(!c)return;
+    document.getElementById('cropModalTitle').textContent=c.cropName+' · 种植须知';
+    document.getElementById('cropModalBody').innerHTML='<div class="row g-2 small"><div class="col-6"><div class="p-2 rounded-3" style="background:#f0fdf4"><div class="text-muted">适宜温度</div><strong>'+c.tempMin+'℃ ~ '+c.tempMax+'℃</strong></div></div><div class="col-6"><div class="p-2 rounded-3" style="background:#f0fdf4"><div class="text-muted">适宜湿度</div><strong>'+c.humidityMin+'% ~ '+c.humidityMax+'%</strong></div></div><div class="col-6"><div class="p-2 rounded-3" style="background:#fffbeb"><div class="text-muted">光照范围</div><strong>'+c.lightMin+' ~ '+c.lightMax+' lux</strong></div></div><div class="col-6"><div class="p-2 rounded-3" style="background:#fffbeb"><div class="text-muted">生长周期</div><strong>'+c.growthDays+' 天</strong></div></div><div class="col-6"><div class="p-2 rounded-3" style="background:#eff6ff"><div class="text-muted">干旱预警</div><strong>'+(c.droughtThreshold||'未设定')+' mm</strong></div></div><div class="col-6"><div class="p-2 rounded-3" style="background:#eff6ff"><div class="text-muted">洪涝预警</div><strong>'+(c.floodThreshold||'未设定')+' mm</strong></div></div></div><p class="text-muted mt-3 mb-0">'+(c.cropDesc||'')+'</p>';
+    new bootstrap.Modal('#cropModal').show();
+}
+
+/* === AI 多对话 === */
+var AI_CONV='farm_conv_list',curConvId='';
+function now(){var d=new Date();return (d.getMonth()+1)+'/'+d.getDate()+' '+d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
+function fmtT(){return new Date().toTimeString().substring(0,5)}
+function loadConvs(){try{var c=localStorage.getItem(AI_CONV);return c?JSON.parse(c):[]}catch(e){return[]}}
+function saveConvs(list){localStorage.setItem(AI_CONV,JSON.stringify(list))}
+function getConv(){var list=loadConvs();for(var i=0;i<list.length;i++)if(list[i].id===curConvId)return list[i];return null}
+function updateConv(msgs){var list=loadConvs();for(var i=0;i<list.length;i++)if(list[i].id===curConvId){list[i].msgs=msgs;list[i].title=msgs.length>0?msgs[0].text.substring(0,12):'新对话';list[i].time=now();break}saveConvs(list)}
+function renderChat(msgs){
+    var h='';if(!msgs||!msgs.length){h='<div style="text-align:center;color:#b7c2bb;padding:44px 20px"><div style="font-size:52px;margin-bottom:14px">🤖</div><div style="font-weight:700;color:#475569">我是农小帮</div><div style="font-size:12px;margin-top:6px">可以回答种植、施肥、病虫害等问题</div></div>'}
+    else{msgs.forEach(function(m){h+='<div class="msg '+m.role+'"><div class="avatar">'+(m.role==='bot'?'🤖':'👤')+'</div><div><div class="bubble">'+m.text+'</div><div class="time">'+m.time+'</div></div></div>'})}
+    document.getElementById('aiBd').innerHTML=h;document.getElementById('aiBd').scrollTop=document.getElementById('aiBd').scrollHeight;
+}
+function showHistoryPanel(){
+    var list=loadConvs(),h='<div style="padding:14px;font-size:12px;font-weight:700;color:#64748b">对话历史</div>';
+    if(!list.length)h+='<div style="text-align:center;color:#b7c2bb;padding:24px;font-size:13px">暂无历史对话</div>';
+    else{list.forEach(function(c){h+='<div style="display:flex;justify-content:space-between;align-items:center;padding:11px 15px;border-bottom:1px solid #f1f5f1;'+(c.id===curConvId?'background:#f0fdf4;border-left:3px solid #16a34a':'')+'" onclick="switchConv(\''+c.id+'\')"><div style="flex:1;cursor:pointer"><div style="font-size:13px;font-weight:'+(c.id===curConvId?'700':'400')+'">'+(c.title||'新对话')+'</div><div style="font-size:11px;color:#9ca3af">'+(c.msgs?c.msgs.length:0)+'条 · '+c.time+'</div></div><span style="color:#ef4444;font-size:12px;cursor:pointer;padding:4px" onclick="event.stopPropagation();delConv(\''+c.id+'\')">删除</span></div>'})}
+    document.getElementById('aiHistBd').innerHTML=h;
+}
+function toggleAIHistory(){var el=document.getElementById('aiHistBd');if(el.style.display==='none'){showHistoryPanel();el.style.display='block'}else{el.style.display='none'}}
+function switchConv(id){curConvId=id;var c=getConv();renderChat(c?c.msgs:[]);document.getElementById('aiHistBd').style.display='none'}
+function delConv(id){if(!confirm('删除该对话？'))return;var list=loadConvs().filter(function(c){return c.id!==id});if(!list.length)list=[{id:'d'+Date.now(),title:'新对话',msgs:[],time:now()}];saveConvs(list);curConvId=list[0].id;renderChat(list[0].msgs||[]);showHistoryPanel()}
+function newAIChat(){var c={id:'d'+Date.now(),title:'新对话',msgs:[],time:now()};var list=[c].concat(loadConvs());saveConvs(list);curConvId=c.id;renderChat([])}
+function quickAsk(q){document.getElementById('aiInput').value=q;askAi()}
+function askAi(){
+    var inp=document.getElementById('aiInput'),q=inp.value.trim();if(!q)return;
+    var msgs=(getConv()||{}).msgs||[];msgs.push({role:'user',text:q,time:fmtT()});inp.value='';updateConv(msgs);renderChat(msgs);
+    var bd=document.getElementById('aiBd'),typing='<div class="msg bot"><div class="avatar">🤖</div><div class="bubble"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div></div>';
+    bd.innerHTML+=typing;bd.scrollTop=bd.scrollHeight;
+    fetch('/web/ai/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})})
+    .then(r=>r.json()).then(function(d){var ms=(getConv()||{}).msgs||[];ms.push({role:'bot',text:d&&d.farmData?d.farmData:'抱歉，请换个问法。',time:fmtT()});updateConv(ms);renderChat(ms)})
+    .catch(function(){var ms=(getConv()||{}).msgs||[];ms.push({role:'bot',text:'网络异常，请稍后重试。',time:fmtT()});updateConv(ms);renderChat(ms)});
+}
+
+/* === 季节推荐 === */
+function loadSeasonGuide(){
+    var m=new Date().getMonth()+1;
+    var names=['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'];
+    document.getElementById('curMonthName').textContent=names[m-1];
+    var crops=[];
+    if(m>=3&&m<=5) crops=['夏玉米','马铃薯','胡萝卜','辣椒','茄子','番茄','黄瓜','大豆','花生','棉花','水稻'];
+    else if(m>=6&&m<=8) crops=['夏玉米','水稻','大豆','花生','棉花','黄瓜','番茄','辣椒','茄子','草莓'];
+    else if(m>=9&&m<=11) crops=['冬小麦','大蒜','大白菜','马铃薯','胡萝卜','草莓'];
+    else crops=['冬小麦','大蒜','草莓'];
+    var h='';
+    crops.forEach(function(n){
+        var c=allCrops.find(function(x){return x.cropName===n});
+        if(c){
+            var em=EMOJI[n]||'🌱';
+            h+='<div class="col-md-4"><div class="d-flex align-items-center gap-2 p-2 rounded-3" style="background:#fff;border:1px solid #eef2ee"><span style="font-size:28px">'+em+'</span><div><small class="fw-bold" style="color:var(--fj-green-dark)">'+n+'</small><br><small class="text-muted">'+c.growthDays+'天 · '+c.tempMin+'~'+c.tempMax+'℃</small></div></div></div>';
+        }
+    });
+    document.getElementById('seasonCrops').innerHTML=h||'<div class="col-12 text-muted small">暂无季节推荐数据</div>';
+}
+
+/* === 启动 === */
+loadCrops();
+(function(){var list=loadConvs();if(!list.length){list=[{id:'d'+Date.now(),title:'新对话',msgs:[],time:now()}];saveConvs(list)}curConvId=list[0].id;renderChat(list[0].msgs||[])})();
+setTimeout(function(){loadSeasonGuide()},500);
+
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhongjie.farm.mapper.FarmerUserMapper">
+
+    <resultMap id="farmerMap" type="com.zhongjie.farm.entity.FarmerUser">
+        <id column="farmer_id" property="farmerId"/>
+        <result column="farmer_name" property="farmerName"/>
+        <result column="phone" property="phone"/>
+        <result column="login_code" property="loginCode"/>
+        <result column="login_pass" property="loginPass"/>
+        <result column="village" property="village"/>
+        <result column="plot_count" property="plotCount"/>
+        <result column="farmer_status" property="farmerStatus"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <select id="selectByPhone" resultMap="farmerMap">
+        SELECT * FROM farmer_user WHERE phone = #{phone}
+    </select>
+    <select id="selectById" resultMap="farmerMap">
+        SELECT * FROM farmer_user WHERE farmer_id = #{farmerId}
+    </select>
+    <select id="selectPage" resultMap="farmerMap">
+        SELECT * FROM farmer_user
+        <where>
+            <if test="farmerName != null and farmerName != ''">
+                AND farmer_name LIKE CONCAT('%', #{farmerName}, '%')
+            </if>
+            <if test="farmerStatus != null">
+                AND farmer_status = #{farmerStatus}
+            </if>
+        </where>
+        ORDER BY create_time DESC
+    </select>
+
+    <insert id="insertOne" parameterType="com.zhongjie.farm.entity.FarmerUser" useGeneratedKeys="true" keyProperty="farmerId">
+        INSERT INTO farmer_user (farmer_name, phone, login_code, login_pass, village, plot_count, farmer_status)
+        VALUES (#{farmerName}, #{phone}, #{loginCode}, #{loginPass}, #{village}, #{plotCount}, #{farmerStatus})
+    </insert>
+
+    <update id="updateById" parameterType="com.zhongjie.farm.entity.FarmerUser">
+        UPDATE farmer_user
+        <set>
+            <if test="farmerName != null">farmer_name = #{farmerName},</if>
+            <if test="phone != null">phone = #{phone},</if>
+            <if test="village != null">village = #{village},</if>
+            <if test="loginCode != null">login_code = #{loginCode},</if>
+            <if test="loginPass != null">login_pass = #{loginPass},</if>
+            <if test="farmerStatus != null">farmer_status = #{farmerStatus},</if>
+        </set>
+        WHERE farmer_id = #{farmerId}
+    </update>
+
+    <update id="updatePlotCount">
+        UPDATE farmer_user SET plot_count = #{count} WHERE farmer_id = #{farmerId}
+    </update>
+    <update id="updateStatus">
+        UPDATE farmer_user SET farmer_status = #{status} WHERE farmer_id = #{farmerId}
+    </update>
+
+</mapper>

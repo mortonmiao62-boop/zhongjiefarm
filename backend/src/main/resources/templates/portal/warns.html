@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>预警记录 · 种界农田</title>
+    <link href="/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/farm.css">
+</head>
+<body>
+<div th:replace="fragments/portal-header :: header"></div>
+
+<div class="container my-4">
+    <div class="fj-section-title mb-3">⚠️ 预警记录<span class="sub">气象异常实时提醒</span></div>
+    <div class="fj-card fj-card-pad mb-3">
+        <div class="row g-2">
+            <div class="col-md-3"><select class="form-select form-select-sm" id="warnKind" onchange="load()"><option value="">全部类型</option><option>高温</option><option>低温</option><option>高湿</option><option>低湿</option><option>干旱</option><option>洪涝</option><option>综合</option></select></div>
+            <div class="col-md-2"><select class="form-select form-select-sm" id="warnDeal" onchange="load()"><option value="">全部状态</option><option value="0">未处理</option><option value="1">已处理</option></select></div>
+        </div>
+    </div>
+    <div id="warnList"></div>
+</div>
+
+<div th:replace="fragments/portal-footer :: footer"></div>
+
+<script src="/js/bootstrap.bundle.min.js"></script>
+<script th:inline="javascript">
+var myId=[[${fid}]];
+if(!myId){document.getElementById('warnList').innerHTML='<div class="fj-empty"><span class="ico">🔐</span>请先<a href="/login" class="fw-bold" style="color:var(--fj-green)">登录</a>查看你的预警记录</div>';}
+var tips={'高温':'检查灌溉系统，适当增加浇水频次，覆盖遮阳网降低地温。','低温':'覆盖地膜保温，大棚及时闭棚，必要时开启增温设备。','高湿':'加强通风排湿，减少浇水，预防真菌性病害。','低湿':'适当喷雾增湿，保持土壤含水量。','干旱':'启动滴灌或喷灌系统，优先保证作物关键生长期用水。','洪涝':'开挖排水沟，水泵抽排积水，雨后及时松土透气。','光照异常':'检查遮阳设施，大棚调节遮阳网开合。','综合':'多种不利条件同时出现，请立即联系农场技术员到现场查看。'};
+var gradeIcon={'高温':'🔥','低温':'❄️','高湿':'💧','低湿':'🌵','干旱':'☀️','洪涝':'🌊','光照异常':'💡','综合':'🚨'};
+
+function load(){
+    var k=document.getElementById('warnKind').value,deal=document.getElementById('warnDeal').value;
+    fetch('/wxapi/warn/my/'+myId).then(r=>r.json()).then(function(res){
+        var list=(res&&res.code===200&&res.farmData)?res.farmData:[];
+        if(k)list=list.filter(function(w){return w.warnKind===k});
+        if(deal!=='')list=list.filter(function(w){return String(w.dealFlag)===deal});
+        var h='';
+        if(!list.length){h='<div class="fj-empty"><span class="ico">✅</span>暂无预警记录</div>'}
+        else{list.forEach(function(w){
+            var gb=w.warnGrade===3?'fj-badge-amber':w.warnGrade===2?'fj-badge-amber':'fj-badge-amber';
+            var gtxt=w.warnGrade===3?'三级预警':w.warnGrade===2?'二级预警':'一级预警';
+            var sb=w.dealFlag===0?'<span class="fj-badge fj-badge-amber">● 未处理</span>':'<span class="fj-badge fj-badge-gray">✓ 已处理</span>';
+            var ab=w.farmerAck===0?'<button class="btn-fj-outline btn-sm ms-2" onclick="event.stopPropagation();ack('+w.warnId+')">已知晓</button>':'<span class="fj-badge fj-badge-green">✓ 已知晓</span>';
+            var tip=tips[w.warnKind]||'请关注地块环境变化。';
+            var icon=gradeIcon[w.warnKind]||'⚠️';
+            h+='<div class="fj-card fj-card-pad mb-3"><div class="d-flex justify-content-between align-items-start"><div class="d-flex gap-3"><div style="width:48px;height:48px;border-radius:13px;background:#fef3c7;display:flex;align-items:center;justify-content:center;font-size:24px">'+icon+'</div><div><div class="fw-bold">'+w.warnKind+'预警 <span class="fj-badge '+gb+'">'+gtxt+'</span></div><div class="small text-muted mt-1">地块 #'+w.plotId+' · 触发值 '+w.triggerVal+' · 实际值 '+w.realVal+'</div><div class="small text-muted">'+w.createTime+'</div></div></div><div class="d-flex align-items-center gap-2">'+ab+sb+'</div></div><div class="mt-3 p-3 rounded-3 small" style="background:#f0fdf4"><strong style="color:var(--fj-green-dark)">📋 处理建议：</strong>'+tip+'</div></div>';
+        })}
+        document.getElementById('warnList').innerHTML=h;
+    });
+}
+function ack(id){fetch('/wxapi/warn/ack/'+id,{method:'PUT'}).then(function(){load()})}
+if(myId)load();
+</script>
+</body>
+</html>

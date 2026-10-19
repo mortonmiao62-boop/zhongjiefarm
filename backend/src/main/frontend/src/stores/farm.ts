@@ -1,0 +1,189 @@
+import { defineStore } from "pinia";
+import { computed, ref } from "vue";
+import { http } from "../api/client";
+import { useUserStore } from "./user";
+
+export interface Plot {
+  plotId: number;
+  plotCode: string;
+  plotArea: number;
+  cropId: number;
+  soilType: string;
+  plotStatus: number;
+}
+export interface Crop {
+  cropId: number;
+  cropName: string;
+}
+export interface Reading {
+  simTime: string;
+  temperature: number;
+  humidity: number;
+  lightVal: number;
+  rainfall: number;
+}
+export interface Warning {
+  warnId: number;
+  plotId: number;
+  warnKind: string;
+  dealFlag: number;
+  realVal: number;
+  triggerVal: number;
+}
+const samplePlots: Plot[] = [
+  {
+    plotId: 1,
+    plotCode: "01 · 南边的番茄田",
+    plotArea: 2.4,
+    cropId: 1,
+    soilType: "壤土",
+    plotStatus: 1,
+  },
+  {
+    plotId: 2,
+    plotCode: "02 · 河畔小麦田",
+    plotArea: 5.6,
+    cropId: 2,
+    soilType: "砂壤土",
+    plotStatus: 1,
+  },
+  {
+    plotId: 3,
+    plotCode: "03 · 东侧玉米田",
+    plotArea: 4.2,
+    cropId: 3,
+    soilType: "壤土",
+    plotStatus: 1,
+  },
+];
+
+export const useFarmStore = defineStore("farm", () => {
+  const user = useUserStore();
+  const plots = ref<Plot[]>([]),
+    crops = ref<Crop[]>([]),
+    warnings = ref<Warning[]>([]);
+  const readings = ref<Reading[]>([]),
+    selectedId = ref<number | null>(null);
+  const loading = ref(false),
+    error = ref(""),
+    readingError = ref("");
+  const demo = computed(() => !user.farmer);
+  const selected = computed(() =>
+    plots.value.find((p) => p.plotId === selectedId.value),
+  );
+  const latest = computed(() => readings.value[readings.value.length - 1]);
+  const pending = computed(() =>
+    warnings.value.filter((w) => w.dealFlag === 0),
+  );
+  const area = computed(() =>
+    plots.value.reduce((sum, p) => sum + Number(p.plotArea), 0).toFixed(1),
+  );
+  let requestVersion = 0;
+  let loadVersion = 0;
+  function cropName(id: number) {
+    return crops.value.find((c) => c.cropId === id)?.cropName || "未设置作物";
+  }
+  async function select(id: number) {
+    selectedId.value = id;
+    const version = ++requestVersion;
+    readings.value = [];
+    readingError.value = "";
+    if (demo.value) {
+      readings.value = Array.from({ length: 24 }, (_, hour) => ({
+        simTime: `2026-10-13T${String(hour).padStart(2, "0")}:00:00`,
+        temperature: +(19 + Math.sin((hour - 6) / 4) * 5 + id).toFixed(1),
+        humidity: +(59 + Math.cos(hour / 5) * 12 - id * 3).toFixed(1),
+        lightVal: Math.max(0, Math.round(Math.sin((hour - 6) / 4) * 24000)),
+        rainfall: 0,
+      }));
+      return;
+    }
+    try {
+      const data = await http.get<Reading[]>(`/wxapi/sim/trend/${id}?days=1`);
+      if (version === requestVersion)
+        readings.value = (data || [])
+          .slice()
+          .sort(
+            (a, b) =>
+              new Date(a.simTime).getTime() - new Date(b.simTime).getTime(),
+          );
+    } catch {
+      if (version === requestVersion)
+        readingError.value = "环境记录暂时未能加载，请重试。";
+    }
+  }
+  async function load() {
+    const version = ++loadVersion;
+    loading.value = true;
+    error.value = "";
+    plots.value = [];
+    crops.value = [];
+    warnings.value = [];
+    readings.value = [];
+    selectedId.value = null;
+    ++requestVersion;
+    try {
+      if (demo.value) {
+        plots.value = samplePlots.map((p) => ({ ...p }));
+        crops.value = [
+          { cropId: 1, cropName: "番茄" },
+          { cropId: 2, cropName: "小麦" },
+          { cropId: 3, cropName: "玉米" },
+        ];
+        warnings.value = [
+          {
+            warnId: 1,
+            plotId: 1,
+            warnKind: "空气湿度偏低",
+            dealFlag: 0,
+            realVal: 38,
+            triggerVal: 45,
+          },
+        ];
+      } else {
+        const fid = user.farmer!.farmerId;
+        const results = await Promise.allSettled([
+          http.get<Plot[]>(`/wxapi/plot/my/${fid}`),
+          http.get<Crop[]>("/web/crop/all"),
+          http.get<Warning[]>(`/wxapi/warn/my/${fid}`),
+        ]);
+        if (version !== loadVersion) return;
+        if (results[0].status === "rejected")
+          throw new Error("地块数据加载失败");
+        plots.value = results[0].value || [];
+        if (results[1].status === "fulfilled")
+          crops.value = results[1].value || [];
+        if (results[2].status === "fulfilled")
+          warnings.value = results[2].value || [];
+        if (
+          results[1].status === "rejected" ||
+          results[2].status === "rejected"
+        )
+          error.value = "部分作物或预警信息暂时不可用。";
+      }
+      if (plots.value.length) await select(plots.value[0].plotId);
+    } catch (e) {
+      if (version === loadVersion) error.value = (e as Error).message;
+    } finally {
+      if (version === loadVersion) loading.value = false;
+    }
+  }
+  return {
+    plots,
+    crops,
+    warnings,
+    readings,
+    selectedId,
+    selected,
+    latest,
+    pending,
+    area,
+    demo,
+    loading,
+    error,
+    readingError,
+    cropName,
+    select,
+    load,
+  };
+});

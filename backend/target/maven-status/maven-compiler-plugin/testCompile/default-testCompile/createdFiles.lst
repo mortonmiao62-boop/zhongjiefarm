@@ -1,0 +1,4 @@
+com\zhongjie\farm\agent\AgentLiveSmokeTest.class
+com\zhongjie\farm\agent\TomatoAgentServiceTest.class
+com\zhongjie\farm\agent\AgentStoreWiringTest.class
+com\zhongjie\farm\controller\web\PortalControllerTest.class

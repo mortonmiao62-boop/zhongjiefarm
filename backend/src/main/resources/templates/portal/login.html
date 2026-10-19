@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>用户登录 · 种界农田</title>
+    <link href="/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/farm.css">
+</head>
+<body>
+<div class="fj-auth-wrap">
+    <span class="fj-float-blob" style="width:220px;height:220px;background:#bbf7d0;top:8%;left:10%"></span>
+    <span class="fj-float-blob" style="width:180px;height:180px;background:#fde68a;bottom:10%;right:12%"></span>
+    <div class="fj-auth-card">
+        <div class="fj-auth-logo">🌾</div>
+        <h4 class="text-center mb-1">用户登录</h4>
+        <p class="text-muted text-center small mb-4">登录后查看个人地块与种植数据</p>
+
+        <div id="loginBox">
+            <form onsubmit="doLogin();return false" autocomplete="off">
+                <div class="mb-3"><label class="form-label small">手机号</label><input class="form-control" id="loginPhone" placeholder="请输入注册手机号"></div>
+                <div class="mb-3"><label class="form-label small">密码</label><input class="form-control" type="password" id="loginPass" placeholder="请输入密码"></div>
+                <p class="text-danger small text-center d-none" id="loginErr"></p>
+                <button type="submit" class="btn-fj w-100 py-2">登 录</button>
+            </form>
+            <p class="text-center small mt-3 mb-1">还没有账号？<a href="/register" class="fw-bold" style="color:var(--fj-green)">立即注册</a></p>
+            <p class="text-center small mb-0"><a href="javascript:void(0)" class="text-secondary" onclick="showReset()">忘记密码？</a> · <a href="/admin/login" class="text-secondary">管理员入口</a></p>
+        </div>
+
+        <div id="resetBox" class="d-none">
+            <form onsubmit="doReset();return false" autocomplete="off">
+                <div class="mb-3"><label class="form-label small">手机号</label><input class="form-control" id="rstPhone" placeholder="请输入注册手机号"></div>
+                <div class="mb-3"><label class="form-label small">新密码</label><input class="form-control" type="password" id="rstPass" placeholder="请设置新密码（至少6位）"></div>
+                <div class="mb-3"><label class="form-label small">确认新密码</label><input class="form-control" type="password" id="rstPass2" placeholder="再次输入新密码"></div>
+                <p class="text-danger small text-center d-none" id="rstErr"></p>
+                <button type="submit" class="btn-fj w-100 py-2">重 置 密 码</button>
+            </form>
+            <p class="text-center small mt-3 mb-0"><a href="javascript:void(0)" class="fw-bold" style="color:var(--fj-green)" onclick="showLogin()">返回登录</a></p>
+        </div>
+    </div>
+</div>
+<script>
+function showLogin(){document.getElementById('resetBox').classList.add('d-none');document.getElementById('loginBox').classList.remove('d-none')}
+function showReset(){document.getElementById('loginBox').classList.add('d-none');document.getElementById('resetBox').classList.remove('d-none')}
+function doLogin(){
+    var p=document.getElementById('loginPhone').value.trim();
+    if(!p){show('请输入手机号');return}
+    var pw=document.getElementById('loginPass').value.trim();
+    if(!pw){show('请输入密码');return}
+    var f=new FormData();f.append('phone',p);f.append('password',pw);
+    fetch('/wxapi/farmer/login',{method:'POST',body:f,credentials:'include'}).then(function(r){return r.json()}).then(function(d){
+        if(d&&d.code===200)window.location.href='/home?t='+Date.now();else show((d&&d.msg)||'登录失败');
+    }).catch(function(e){show('网络异常:'+e.message)});
+}
+function doReset(){
+    var p=document.getElementById('rstPhone').value.trim();
+    var a=document.getElementById('rstPass').value.trim(),b=document.getElementById('rstPass2').value.trim();
+    if(!p||!/^1[3-9]\d{9}$/.test(p)){rshow('请输入正确的手机号');return}
+    if(a.length<6){rshow('新密码至少6位');return}
+    if(a!==b){rshow('两次输入的密码不一致');return}
+    fetch('/wxapi/farmer/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:p,newPassword:a})}).then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){alert('密码已重置，请用新密码登录');showLogin()}else rshow((d&&d.msg)||'重置失败');
+    }).catch(function(e){rshow('网络异常:'+e.message)});
+}
+function show(m){var e=document.getElementById('loginErr');e.textContent=m;e.classList.remove('d-none')}
+function rshow(m){var e=document.getElementById('rstErr');e.textContent=m;e.classList.remove('d-none')}
+</script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"></head>
+<body>
+<nav class="navbar navbar-expand-lg fj-nav sticky-top" th:fragment="header">
+    <div class="container">
+        <a class="navbar-brand" href="/">
+            <span class="fj-logo-badge">🌾</span>
+            <span class="fj-brand-text">种界农田</span>
+        </a>
+        <button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navLinks"><span class="navbar-toggler-icon"></span></button>
+        <div class="collapse navbar-collapse" id="navLinks">
+            <ul class="navbar-nav mx-auto">
+                <li class="nav-item"><a class="nav-link" href="/" th:classappend="${pageActive}=='home'?'active'">首页</a></li>
+                <li class="nav-item"><a class="nav-link" href="/crops" th:classappend="${pageActive}=='crops'?'active'">农作物百科</a></li>
+                <li class="nav-item"><a class="nav-link" href="/simdata" th:classappend="${pageActive}=='simdata'?'active'">农田实时数据</a></li>
+                <li class="nav-item"><a class="nav-link" href="/warns" th:classappend="${pageActive}=='warns'?'active'">预警记录</a></li>
+                <li class="nav-item"><a class="nav-link" href="/adopt" th:classappend="${pageActive}=='adopt'?'active'">认养农田</a></li>
+                <li class="nav-item"><a class="nav-link" href="/orders" th:classappend="${pageActive}=='orders'?'active'">农事服务</a></li>
+                <li class="nav-item"><a class="nav-link" href="/trace" th:classappend="${pageActive}=='trace'?'active'">溯源查询</a></li>
+                <li class="nav-item"><a class="nav-link" href="/plans" th:classappend="${pageActive}=='plans'?'active'">AI种植方案</a></li>
+                <li class="nav-item"><a class="nav-link" href="/activity" th:classappend="${pageActive}=='activity'?'active'">活动公告</a></li>
+                <li class="nav-item"><a class="nav-link" href="/knowledge" th:classappend="${pageActive}=='knowledge'?'active'">种植科普</a></li>
+            </ul>
+            <div class="d-flex align-items-center gap-2">
+                <th:block th:if="${session.farmerUser != null}">
+                    <span class="fj-chip">👨‍🌾 <span th:text="${session.farmerUser?.farmerName}">用户</span></span>
+                    <a href="/profile" class="btn-fj-outline btn-sm">个人中心</a>
+                    <a href="/logout" class="btn-fj-ghost btn-sm">退出</a>
+                </th:block>
+                <th:block th:unless="${session.farmerUser != null}">
+                    <a href="/login" class="btn-fj-ghost btn-sm">登录</a>
+                    <a href="/register" class="btn-fj btn-sm">注册</a>
+                </th:block>
+            </div>
+        </div>
+    </div>
+</nav>
+<script src="/js/farm-common.js"></script>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<div class="admin-card">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <span class="fw-bold" style="color:#16a34a"><i class="bi bi-calendar-event me-1"></i>线下活动管理</span>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <input class="form-control form-control-sm" style="width:220px" id="aKw" placeholder="🔍 搜索活动标题/地点" onkeyup="search()">
+            <button class="btn-ad btn-sm" onclick="addAct()">＋ 发布活动</button>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table ad-table align-middle">
+            <thead><tr><th>ID</th><th>封面</th><th>标题</th><th>时间</th><th>地点</th><th>报名/名额</th><th>状态</th><th style="width:300px">操作</th></tr></thead>
+            <tbody id="tb"></tbody>
+        </table>
+    </div>
+    <div class="ad-pager mt-2" id="aPager"></div>
+</div>
+
+<!-- 活动信息弹窗 -->
+<div class="modal fade" id="aModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:18px;border:none">
+    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-calendar-event me-1"></i>活动信息</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="mb-2"><label class="form-label small mb-1">活动标题</label><input class="form-control form-control-sm" id="fTitle" placeholder="如：夏收节亲子采摘体验"></div>
+        <div class="row g-2 mb-2">
+            <div class="col-6"><label class="form-label small mb-1">开始时间</label><input class="form-control form-control-sm" id="fTime" type="datetime-local"></div>
+            <div class="col-6"><label class="form-label small mb-1">结束时间</label><input class="form-control form-control-sm" id="fEnd" type="datetime-local"></div>
+        </div>
+        <div class="mb-2"><label class="form-label small mb-1">名额（0=不限）</label><input class="form-control form-control-sm" id="fCap" type="number" value="0"></div>
+        <div class="mb-2"><label class="form-label small mb-1">活动地点</label><input class="form-control form-control-sm" id="fLoc" placeholder="如：种界农场一号基地"></div>
+        <div class="mb-2"><label class="form-label small mb-1">封面图</label>
+            <input type="file" class="form-control form-control-sm" accept="image/*" onchange="uploadCover(this)">
+            <input class="form-control form-control-sm mt-1" id="fCover" placeholder="或粘贴图片URL，如 /uploads/xxx.jpg" oninput="prevCover(this.value)">
+            <input class="form-control form-control-sm mt-1" id="fEmoji" placeholder="或无图时填emoji图标，如 🎪" oninput="prevCover(this.value)">
+            <div id="fPrev" class="text-center mt-1"></div>
+        </div>
+        <div class="mb-2"><label class="form-label small mb-1">活动介绍</label><textarea class="form-control form-control-sm" id="fContent" rows="4" placeholder="详细介绍活动内容、流程、注意事项等"></textarea></div>
+    </div>
+    <div class="modal-footer border-0"><button class="btn-ad-ghost" data-bs-dismiss="modal">取消</button><button class="btn-ad" id="aSaveBtn">保存</button></div>
+</div></div></div>
+
+<!-- 活动影像弹窗 -->
+<div class="modal fade" id="mModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><div class="modal-content" style="border-radius:18px;border:none">
+    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-camera me-1"></i>活动影像墙</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div id="mediaList" class="row g-2 mb-2"></div>
+        <div class="border-top pt-3 mt-2">
+            <div class="fw-bold small mb-2" style="color:#16a34a"><i class="bi bi-plus-circle me-1"></i>添加影像</div>
+            <div class="row g-2">
+                <div class="col-6"><label class="form-label small mb-1">图片</label><input type="file" class="form-control form-control-sm" id="mediaImgInput" accept="image/*" onchange="upMediaImg(this)"></div>
+                <div class="col-6"><label class="form-label small mb-1">视频</label><input type="file" class="form-control form-control-sm" id="mediaVideoInput" accept="video/*" onchange="upMediaVideo(this)"></div>
+            </div>
+            <div class="mt-2"><input class="form-control form-control-sm" id="fCaption" placeholder="说明文字，如 活动现场"></div>
+            <div id="mediaPrev" class="text-center mt-2"></div>
+        </div>
+    </div>
+    <div class="modal-footer border-0"><button class="btn-ad-ghost" data-bs-dismiss="modal">关闭</button><button class="btn-ad" id="mediaSaveBtn">添加</button></div>
+</div></div></div>
+
+<!-- 报名名单弹窗 -->
+<div class="modal fade" id="sModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:18px;border:none">
+    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-people me-1"></i>报名名单</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body" id="signupList"></div>
+    <div class="modal-footer border-0"><button class="btn-ad-ghost" data-bs-dismiss="modal">关闭</button></div>
+</div></div></div>
+
+<script>
+var ACTS=[],editId=null,page=1,SIZE=10;
+var curMediaAct=null,curMediaUrl='',curMediaType=0,curSignupAct=null;
+function isImg(s){return !!s&&(/^https?:\/\//.test(s)||s.indexOf('/uploads/')===0)}
+function load(){
+    fetch('/web/activity/page').then(r=>r.json()).then(d=>{
+        if(d.code!==200)return;
+        ACTS=d.farmData||[];
+        render();
+    });
+}
+function render(){
+    var kw=(document.getElementById('aKw').value||'').trim().toLowerCase();
+    var list=ACTS.filter(function(a){
+        if(!kw)return true;
+        var s=((a.title||'')+' '+(a.location||'')).toLowerCase();
+        return s.indexOf(kw)>-1;
+    });
+    var total=list.length;
+    var pages=Math.max(1,Math.ceil(total/SIZE));
+    if(page>pages)page=pages;
+    var view=list.slice((page-1)*SIZE,page*SIZE);
+    var rows='';
+    view.forEach(function(a){
+        var ended=a.activityStatus===1;
+        var st=ended?'<span class="fj-badge fj-badge-gray">已结束</span>':'<span class="fj-badge fj-badge-green">进行中</span>';
+        var t=a.activityTime?a.activityTime.substring(0,16).replace('T',' '):'-';
+        if(a.endTime)t+=' ~ '+a.endTime.substring(0,16).replace('T',' ');
+        var cover=isImg(a.coverImage)?'<img src="'+a.coverImage+'" style="width:42px;height:42px;object-fit:cover;border-radius:6px">':'<span style="font-size:22px">'+(a.coverImage||'🎪')+'</span>';
+        var ops='<button class="btn-ad-ghost btn-sm me-1" onclick="editAct('+a.activityId+')">编辑</button><button class="btn-ad-ghost btn-sm me-1" onclick="openMedia('+a.activityId+')">影像</button>';
+        if(ended)ops+='<span class="text-muted small">—</span>';
+        else ops+='<button class="btn-ad btn-sm me-1" onclick="view('+a.activityId+')">报名名单</button><button class="btn-ad-ghost btn-sm text-danger" onclick="endAct('+a.activityId+')">结束</button>';
+        rows+='<tr><td class="fw-semibold">'+a.activityId+'</td><td>'+cover+'</td><td>'+a.title+'</td><td>'+t+'</td><td>'+(a.location||'-')+'</td><td>'+(a.signupCount||0)+'/'+(a.capacity>0?a.capacity:'不限')+'</td><td>'+st+'</td><td>'+ops+'</td></tr>';
+    });
+    document.getElementById('tb').innerHTML=rows||'<tr><td colspan=8 class="text-center text-muted py-4">暂无活动</td></tr>';
+    renderPager(total,pages);
+}
+function renderPager(total,pages){
+    var h='<span class="text-muted small me-2">共 '+total+' 条</span>';
+    for(var i=1;i<=pages;i++)h+='<button class="'+(i===page?'on':'')+'" onclick="go('+i+')">'+i+'</button>';
+    document.getElementById('aPager').innerHTML=h;
+}
+function search(){page=1;render();}
+function go(p){page=p;render();}
+function toLocal(s){return s?s.substring(0,16).replace(' ','T'):''}
+function prevCover(url){document.getElementById('fPrev').innerHTML=isImg(url)?'<img src="'+url+'" style="height:80px;border-radius:8px;max-width:100%">':(url?'<div style="font-size:40px">'+url+'</div>':'')}
+function resetForm(){
+    document.getElementById('fTitle').value='';
+    document.getElementById('fTime').value='';
+    document.getElementById('fEnd').value='';
+    document.getElementById('fCap').value='0';
+    document.getElementById('fLoc').value='';
+    document.getElementById('fCover').value='';
+    document.getElementById('fEmoji').value='';
+    document.getElementById('fContent').value='';
+    prevCover('');
+}
+function addAct(){editId=null;resetForm();new bootstrap.Modal('#aModal').show();}
+function editAct(id){
+    var a=ACTS.find(function(x){return x.activityId===id});if(!a)return;
+    editId=id;
+    document.getElementById('fTitle').value=a.title||'';
+    document.getElementById('fTime').value=toLocal(a.activityTime);
+    document.getElementById('fEnd').value=toLocal(a.endTime);
+    document.getElementById('fCap').value=a.capacity!=null?a.capacity:0;
+    document.getElementById('fLoc').value=a.location||'';
+    document.getElementById('fCover').value=isImg(a.coverImage)?a.coverImage:'';
+    document.getElementById('fEmoji').value=isImg(a.coverImage)?'':(a.coverImage||'');
+    document.getElementById('fContent').value=a.content||'';
+    prevCover(isImg(a.coverImage)?a.coverImage:(a.coverImage||''));
+    new bootstrap.Modal('#aModal').show();
+}
+function uploadCover(input){
+    var f=input.files[0];if(!f)return;
+    var fd=new FormData();fd.append('file',f);
+    fetch('/web/upload/image',{method:'POST',body:fd}).then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){document.getElementById('fCover').value=d.farmData;document.getElementById('fEmoji').value='';prevCover(d.farmData);alert('上传成功')}else alert(d?d.msg:'上传失败')
+    }).catch(function(){alert('上传失败')});
+}
+function view(id){
+    curSignupAct=id;
+    fetch('/web/activity/signups/'+id).then(r=>r.json()).then(function(d){
+        if(d.code!==200)return;
+        var list=d.farmData||[];
+        if(!list.length){document.getElementById('signupList').innerHTML='<div class="text-muted small py-2">暂无报名</div>';new bootstrap.Modal('#sModal').show();return}
+        var h='<div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>姓名</th><th>手机号</th><th>报名时间</th><th>状态</th><th></th></tr></thead><tbody>';
+        list.forEach(function(s){
+            var st=s.signupStatus===1?'<span class="fj-badge fj-badge-green">已签到</span>':'<span class="fj-badge fj-badge-amber">已报名</span>';
+            var act=s.signupStatus===1?'<span class="text-muted small">—</span>':'<button class="btn-ad btn-sm" onclick="checkin('+s.signupId+')">签到</button>';
+            h+='<tr><td>'+(s.farmerName||('农户'+s.farmerId))+'</td><td>'+(s.phone||'-')+'</td><td class="small">'+(s.signupTime?s.signupTime.substring(0,16):'-')+'</td><td>'+st+'</td><td>'+act+'</td></tr>';
+        });
+        h+='</tbody></table></div>';
+        document.getElementById('signupList').innerHTML=h;
+        new bootstrap.Modal('#sModal').show();
+    });
+}
+function checkin(signupId){
+    fetch('/web/activity/checkin/'+signupId,{method:'PUT'}).then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){alert('已签到');view(curSignupAct)}else alert(d?d.msg:'签到失败')
+    });
+}
+function openMedia(id){
+    curMediaAct=id;curMediaUrl='';curMediaType=0;
+    document.getElementById('fCaption').value='';
+    document.getElementById('mediaImgInput').value='';
+    document.getElementById('mediaVideoInput').value='';
+    document.getElementById('mediaPrev').innerHTML='';
+    loadMedia();
+    new bootstrap.Modal('#mModal').show();
+}
+function loadMedia(){
+    fetch('/web/activity/media/'+curMediaAct).then(r=>r.json()).then(function(d){
+        var list=(d&&d.code===200&&d.farmData)?d.farmData:[];
+        if(!list.length){document.getElementById('mediaList').innerHTML='<div class="col-12 text-muted small py-2">暂无影像，可在下方添加</div>';return}
+        var h='';
+        list.forEach(function(m){
+            var card=m.mediaType===1
+              ?'<video src="'+m.mediaUrl+'" controls style="width:100%;height:120px;object-fit:cover;border-radius:10px"></video>'
+              :'<img src="'+m.mediaUrl+'" style="width:100%;height:120px;object-fit:cover;border-radius:10px">';
+            h+='<div class="col-4"><div class="position-relative">'+card+'<button class="btn btn-sm btn-danger position-absolute" style="top:4px;right:4px;border-radius:8px;padding:2px 8px;line-height:1" onclick="delMedia('+m.mediaId+')">×</button></div>'+(m.caption?'<div class="small text-muted mt-1" style="font-size:12px">'+m.caption+'</div>':'')+'</div>';
+        });
+        document.getElementById('mediaList').innerHTML=h;
+    });
+}
+function upMediaImg(input){
+    var f=input.files[0];if(!f)return;
+    var fd=new FormData();fd.append('file',f);
+    fetch('/web/upload/image',{method:'POST',body:fd}).then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){curMediaUrl=d.farmData;curMediaType=0;document.getElementById('mediaPrev').innerHTML='<img src="'+d.farmData+'" style="height:70px;border-radius:8px">';alert('图片上传成功')}else alert(d?d.msg:'上传失败')
+    }).catch(function(){alert('上传失败')});
+}
+function upMediaVideo(input){
+    var f=input.files[0];if(!f)return;
+    var fd=new FormData();fd.append('file',f);
+    fetch('/web/upload/video',{method:'POST',body:fd}).then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){curMediaUrl=d.farmData;curMediaType=1;document.getElementById('mediaPrev').innerHTML='<video src="'+d.farmData+'" controls style="height:70px;border-radius:8px"></video>';alert('视频上传成功')}else alert(d?d.msg:'上传失败')
+    }).catch(function(){alert('上传失败')});
+}
+function delMedia(id){if(!confirm('确认删除该影像？'))return;fetch('/web/activity/media/'+id,{method:'DELETE'}).then(r=>r.json()).then(d=>{if(d.code===200)loadMedia();else alert(d.msg)});}
+document.getElementById('mediaSaveBtn').onclick=function(){
+    if(!curMediaUrl){alert('请先上传图片或视频');return}
+    var body={activityId:curMediaAct,mediaType:curMediaType,mediaUrl:curMediaUrl,caption:document.getElementById('fCaption').value};
+    fetch('/web/activity/media',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){curMediaUrl='';document.getElementById('fCaption').value='';document.getElementById('mediaImgInput').value='';document.getElementById('mediaVideoInput').value='';document.getElementById('mediaPrev').innerHTML='';loadMedia();alert('已添加影像')}else alert(d?d.msg:'添加失败')
+    });
+};
+function endAct(id){if(!confirm('确认结束该活动？'))return;fetch('/web/activity/end/'+id,{method:'PUT'}).then(r=>r.json()).then(d=>{if(d.code===200)load();else alert(d.msg)});}
+document.getElementById('aSaveBtn').onclick=function(){
+    var title=document.getElementById('fTitle').value;
+    var time=document.getElementById('fTime').value;
+    if(!title||!time){alert('请填写标题和活动时间');return}
+    var cover=document.getElementById('fCover').value.trim()||document.getElementById('fEmoji').value.trim()||null;
+    var endTime=document.getElementById('fEnd').value;
+    if(endTime && time && endTime < time){alert('结束时间需晚于开始时间');return}
+    var body={title:title,content:document.getElementById('fContent').value,activityTime:time,endTime:endTime,location:document.getElementById('fLoc').value,capacity:parseInt(document.getElementById('fCap').value||0),coverImage:cover};
+    var url,method;
+    if(editId){body.activityId=editId;url='/web/activity/modify';method='PUT'}else{url='/web/activity/add';method='POST'}
+    fetch(url,{method:method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json()).then(function(d){
+        if(d.code===200){bootstrap.Modal.getInstance('#aModal').hide();load();alert(editId?'已更新':'已发布')}else alert(d.msg)
+    });
+};
+load();
+</script>

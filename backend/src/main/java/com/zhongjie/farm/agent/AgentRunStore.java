@@ -1,0 +1,66 @@
+package com.zhongjie.farm.agent;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhongjie.farm.common.BizException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionTemplate;
+import javax.annotation.Resource;
+import java.util.*;
+import java.util.function.Function;
+
+/** One InnoDB row is both the audit journal and the idempotency key for confirmation. */
+@Repository
+public class AgentRunStore {
+    @Resource private JdbcTemplate jdbc;
+    @Resource private TransactionTemplate transactions;
+    private final ObjectMapper mapper = new ObjectMapper();
+    private volatile boolean ready;
+
+    private synchronized void init() {
+        if (ready) return;
+        // A pre-migrated deployment only needs DML privileges, not CREATE TABLE.
+        try { jdbc.queryForList("SELECT id FROM ai_agent_run WHERE 1=0"); ready = true; return; }
+        catch (org.springframework.jdbc.BadSqlGrammarException missingTable) { /* First use: additive schema only. */ }
+        jdbc.execute("CREATE TABLE IF NOT EXISTS ai_agent_run (id VARCHAR(36) PRIMARY KEY, farmer_id BIGINT NOT NULL, status VARCHAR(32) NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, payload LONGTEXT NOT NULL, INDEX idx_agent_farmer (farmer_id, created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        ready = true;
+    }
+    public void insert(AgentRun run) {
+        init();
+        jdbc.update("INSERT INTO ai_agent_run(id,farmer_id,status,created_at,updated_at,payload) VALUES(?,?,?,?,?,?)", run.id, run.farmerId, run.status, run.createdAt, run.updatedAt, encode(run));
+    }
+    public void save(AgentRun run) {
+        run.updatedAt = System.currentTimeMillis();
+        jdbc.update("UPDATE ai_agent_run SET status=?,updated_at=?,payload=? WHERE id=? AND farmer_id=?", run.status, run.updatedAt, encode(run), run.id, run.farmerId);
+    }
+    public AgentRun get(String id, Long farmerId) {
+        init();
+        return read(id, farmerId, false);
+    }
+    public List<AgentRun> recent(Long farmerId) {
+        init();
+        return jdbc.query("SELECT payload FROM ai_agent_run WHERE farmer_id=? ORDER BY created_at DESC LIMIT 20", (rs, n) -> decode(rs.getString(1)), farmerId);
+    }
+    public AgentRun locked(String id, Long farmerId, Function<AgentRun, AgentRun> action) {
+        init();
+        return transactions.execute(tx -> {
+            AgentRun run = action.apply(read(id, farmerId, true));
+            save(run);
+            return run;
+        });
+    }
+    private AgentRun read(String id, Long farmerId, boolean lock) {
+        if (id == null || !id.matches("[a-f0-9-]{36}")) throw BizException.wrongParam("无效任务编号");
+        List<AgentRun> rows = jdbc.query("SELECT payload FROM ai_agent_run WHERE id=? AND farmer_id=?" + (lock ? " FOR UPDATE" : ""), (rs, n) -> decode(rs.getString(1)), id, farmerId);
+        if (rows.isEmpty()) throw BizException.notFound("任务");
+        return rows.get(0);
+    }
+    private String encode(AgentRun run) {
+        try { return mapper.writeValueAsString(run); }
+        catch (Exception e) { throw new IllegalStateException("任务记录序列化失败", e); }
+    }
+    private AgentRun decode(String json) {
+        try { return mapper.readValue(json, AgentRun.class); }
+        catch (Exception e) { throw new IllegalStateException("任务记录读取失败", e); }
+    }
+}

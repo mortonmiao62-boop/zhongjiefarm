@@ -1,0 +1,111 @@
+<div class="admin-card">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <span class="fw-bold" style="color:#16a34a"><i class="bi bi-cpu me-1"></i>AI 智能种植方案</span>
+        <input class="form-control form-control-sm" style="width:220px" id="pKw" placeholder="🔍 搜索地块/作物/方案标题" onkeyup="search()">
+    </div>
+    <div class="p-3 mb-3" style="background:#f6fdf8;border:1px dashed #bfe6cc;border-radius:14px">
+        <div class="d-flex gap-2 align-items-end flex-wrap">
+            <div style="flex:1;min-width:220px">
+                <label class="form-label small mb-1">选择地块（批次）</label>
+                <select class="form-select form-select-sm" id="pPlot"></select>
+            </div>
+            <div class="form-check mb-2 ms-1">
+                <input class="form-check-input" type="checkbox" id="pQuality">
+                <label class="form-check-label small" for="pQuality">收成品质优良 ⭐</label>
+            </div>
+            <div class="form-check mb-2 ms-1">
+                <input class="form-check-input" type="checkbox" id="pPublic">
+                <label class="form-check-label small" for="pPublic">公开到标杆库</label>
+            </div>
+            <button class="btn-ad btn-sm" id="genBtn" onclick="generate()"><i class="bi bi-cpu me-1"></i>AI 生成方案</button>
+        </div>
+        <div class="small text-muted mt-1">AI 读取该批次全部农事历史记录 + 作物环境阈值，自动输出最优可复用种植方案</div>
+    </div>
+    <div class="table-responsive">
+        <table class="table ad-table align-middle">
+            <thead><tr><th>ID</th><th>地块</th><th>作物</th><th>品质</th><th>公开</th><th>方案标题</th><th>生成时间</th><th style="width:150px">操作</th></tr></thead>
+            <tbody id="tb"></tbody>
+        </table>
+    </div>
+    <div class="ad-pager mt-2" id="pPager"></div>
+</div>
+
+<div class="modal fade" id="pModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content" style="border-radius:18px;border:none">
+    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-cpu me-1"></i><span id="pTitle"></span></h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><pre id="pContent" style="white-space:pre-wrap;font-family:inherit;font-size:.9rem;line-height:1.8;color:#333;background:#fafcfa;border-radius:12px;padding:18px;margin:0"></pre></div>
+    <div class="modal-footer border-0"><button class="btn-ad-ghost" data-bs-dismiss="modal">关闭</button></div>
+</div></div></div>
+
+<script>
+var PLOTS=[],CROPS={},PLANS=[],page=1,SIZE=10;
+function loadCrops(){
+    fetch('/web/crop/all').then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){(d.farmData||[]).forEach(function(c){CROPS[c.cropId]=c.cropName})}
+        loadPlots();
+    });
+}
+function loadPlots(){
+    fetch('/web/plot/page?pageNum=1&pageSize=500').then(r=>r.json()).then(function(d){
+        if(d.code!==200)return;
+        PLOTS=d.farmData||[];
+        var h='<option value="">请选择地块（批次）</option>';
+        PLOTS.forEach(function(p){h+='<option value="'+p.plotId+'">'+p.plotCode+(p.cropId?'（'+(CROPS[p.cropId]||('作物#'+p.cropId))+'）':'（未种植）')+'</option>'});
+        document.getElementById('pPlot').innerHTML=h;
+        load();
+    });
+}
+function load(){
+    fetch('/web/plan/page').then(r=>r.json()).then(function(d){
+        if(d.code!==200)return;
+        PLANS=d.farmData||[];
+        render();
+    });
+}
+function render(){
+    var kw=(document.getElementById('pKw').value||'').trim().toLowerCase();
+    var list=PLANS.filter(function(p){
+        if(!kw)return true;
+        var s=((p.plotCode||'')+' '+(p.cropName||'')+' '+(p.planTitle||'')).toLowerCase();
+        return s.indexOf(kw)>-1;
+    });
+    var total=list.length;
+    var pages=Math.max(1,Math.ceil(total/SIZE));
+    if(page>pages)page=pages;
+    var view=list.slice((page-1)*SIZE,page*SIZE);
+    var rows='';
+    view.forEach(function(p){
+        var q=p.qualityFlag===1?'<span class="fj-badge fj-badge-green">⭐优良</span>':'<span class="fj-badge">常规</span>';
+        var pub=p.publicFlag===1?'<span class="fj-badge fj-badge-green">公开</span>':'<span class="fj-badge">私有</span>';
+        rows+='<tr><td class="fw-semibold">'+p.planId+'</td><td>'+(p.plotCode||'-')+'</td><td>'+(p.cropName||'-')+'</td><td>'+q+'</td><td>'+pub+'</td><td class="small">'+p.planTitle+'</td><td>'+(p.createTime?p.createTime.substring(0,16):'-')+'</td><td><button class="btn-ad-ghost btn-sm me-1" onclick="view('+p.planId+')">查看</button><button class="btn-ad-danger btn-sm" onclick="del('+p.planId+')">删除</button></td></tr>';
+    });
+    document.getElementById('tb').innerHTML=rows||'<tr><td colspan=8 class="text-center text-muted py-4">暂无AI方案，请先选择地块生成</td></tr>';
+    renderPager(total,pages);
+}
+function renderPager(total,pages){
+    var h='<span class="text-muted small me-2">共 '+total+' 条</span>';
+    for(var i=1;i<=pages;i++)h+='<button class="'+(i===page?'on':'')+'" onclick="go('+i+')">'+i+'</button>';
+    document.getElementById('pPager').innerHTML=h;
+}
+function search(){page=1;render();}
+function go(p){page=p;render();}
+function generate(){
+    var pid=document.getElementById('pPlot').value;
+    if(!pid){alert('请先选择地块');return}
+    var q=document.getElementById('pQuality').checked?1:0;
+    var pub=document.getElementById('pPublic').checked?1:0;
+    var btn=document.getElementById('genBtn');btn.disabled=true;btn.innerHTML='AI 分析中…';
+    fetch('/web/plan/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plotId:parseInt(pid),qualityFlag:q,publicFlag:pub})})
+    .then(r=>r.json()).then(function(d){
+        btn.disabled=false;btn.innerHTML='<i class="bi bi-cpu me-1"></i>AI 生成方案';
+        if(d&&d.code===200){load();showPlan(d.farmData);alert('AI方案已生成')}else alert(d?d.msg:'生成失败');
+    });
+}
+function view(id){fetch('/web/plan/'+id).then(r=>r.json()).then(function(d){if(d.code===200)showPlan(d.farmData);else alert(d.msg)})}
+function showPlan(p){
+    document.getElementById('pTitle').textContent=p.planTitle||'AI种植方案';
+    document.getElementById('pContent').textContent=p.planContent||'';
+    new bootstrap.Modal('#pModal').show();
+}
+function del(id){if(!confirm('确认删除该方案？'))return;fetch('/web/plan/'+id,{method:'DELETE'}).then(r=>r.json()).then(function(d){if(d.code===200)load();else alert(d.msg)})}
+loadCrops();
+</script>

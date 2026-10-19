@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.zhongjie.farm.agent.AgentStoreWiringTest
+-------------------------------------------------------------------------------
+Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.598 s - in com.zhongjie.farm.agent.AgentStoreWiringTest

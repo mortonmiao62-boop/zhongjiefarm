@@ -1,0 +1,392 @@
+<script setup lang="ts">
+import {
+  computed,
+  onBeforeUnmount,
+  onActivated,
+  onDeactivated,
+  ref,
+  watch,
+} from "vue";
+import { useRoute } from "vue-router";
+import { runs, isRunning, statusName, type AgentRun } from "../api/runs";
+import { useFarmStore } from "../stores/farm";
+import { useUserStore } from "../stores/user";
+import { useAgentDraft } from "../stores/agentDraft";
+import AgentRunCard from "../components/AgentRunCard.vue";
+import ImageUpload from "../components/ImageUpload.vue";
+import Icon from "../components/Icon.vue";
+const emit = defineEmits<{ (e: "login"): void }>();
+const farm = useFarmStore(),
+  user = useUserStore(),
+  draft = useAgentDraft(),
+  route = useRoute();
+const input = ref(""),
+  error = ref(""),
+  current = ref<AgentRun | null>(null),
+  history = ref<AgentRun[]>([]);
+const busy = ref(false),
+  showUpload = ref(false),
+  cancelRequested = ref(false);
+let version = 0,
+  timer: ReturnType<typeof setTimeout> | undefined,
+  visible = true;
+const working = computed(() => busy.value || isRunning(current.value));
+const context = computed(() =>
+  farm.selected
+    ? `${farm.selected.plotCode} · ${farm.cropName(farm.selected.cropId)}`
+    : "请先选择地块",
+);
+function stopPolling() {
+  if (timer) clearTimeout(timer);
+  timer = undefined;
+}
+async function loadHistory() {
+  if (!user.farmer) return;
+  const v = version;
+  try {
+    const list = await runs.list();
+    if (v === version) history.value = list;
+  } catch (e) {
+    if (v === version) error.value = (e as Error).message;
+  }
+}
+function schedule() {
+  stopPolling();
+  if (visible && isRunning(current.value)) timer = setTimeout(poll, 1200);
+}
+async function poll() {
+  if (!current.value) return;
+  const v = version,
+    id = current.value.id;
+  try {
+    const r = await runs.get(id);
+    if (v !== version || id !== current.value?.id) return;
+    current.value = r;
+    error.value = "";
+    if (!isRunning(r)) {
+      cancelRequested.value = false;
+      void loadHistory();
+    }
+  } catch (e) {
+    if (v === version)
+      error.value = `${(e as Error).message}。任务保存在后端，恢复连接后会继续读取。`;
+  }
+  if (v === version) schedule();
+}
+watch(
+  () => user.farmer?.farmerId,
+  (id, oldId) => {
+    version++;
+    stopPolling();
+    current.value = null;
+    history.value = [];
+    busy.value = false;
+    error.value = "";
+    cancelRequested.value = false;
+    if (oldId) {
+      draft.image = "";
+      input.value = "";
+    }
+    if (id) void loadHistory();
+  },
+  { immediate: true },
+);
+watch(
+  () => route.query.q,
+  (q) => {
+    if (typeof q === "string" && !working.value) input.value = q;
+  },
+  { immediate: true },
+);
+watch(
+  () => farm.selectedId,
+  (id) => {
+    if (current.value && current.value.plotId !== id && !working.value) {
+      version++;
+      current.value = null;
+    }
+  },
+);
+onActivated(() => {
+  visible = true;
+  schedule();
+  void loadHistory();
+});
+onDeactivated(() => {
+  visible = false;
+  stopPolling();
+});
+onBeforeUnmount(() => {
+  visible = false;
+  version++;
+  stopPolling();
+});
+function reset() {
+  if (working.value) return;
+  version++;
+  stopPolling();
+  current.value = null;
+  input.value = "";
+  draft.image = "";
+  showUpload.value = false;
+  error.value = "";
+}
+async function selectRun(r: AgentRun) {
+  if (working.value) return;
+  const v = ++version;
+  error.value = "";
+  busy.value = true;
+  try {
+    await farm.select(r.plotId);
+    const fresh = await runs.get(r.id);
+    if (v === version) {
+      current.value = fresh;
+      draft.image = "";
+      schedule();
+    }
+  } catch (e) {
+    if (v === version) error.value = (e as Error).message;
+  } finally {
+    if (v === version) busy.value = false;
+  }
+}
+async function send() {
+  if (!input.value.trim() || working.value) return;
+  if (!user.farmer) {
+    emit("login");
+    return;
+  }
+  if (!farm.selected) {
+    error.value = "请先选择自己的地块";
+    return;
+  }
+  const v = version;
+  busy.value = true;
+  error.value = "";
+  cancelRequested.value = false;
+  try {
+    const r = await runs.start({
+      question: input.value.trim(),
+      plotId: farm.selected.plotId,
+      imageBase64: draft.image || undefined,
+      previousRunId: current.value?.id,
+    });
+    if (v !== version) return;
+    current.value = r;
+    input.value = "";
+    draft.image = "";
+    showUpload.value = false;
+    schedule();
+    void loadHistory();
+  } catch (e) {
+    if (v === version) error.value = (e as Error).message;
+  } finally {
+    if (v === version) busy.value = false;
+  }
+}
+async function action(kind: "confirm" | "cancel" | "refresh", remark = "") {
+  if (!current.value || busy.value) return;
+  const v = version,
+    r = current.value;
+  busy.value = true;
+  error.value = "";
+  try {
+    const next =
+      kind === "confirm"
+        ? await runs.confirm(r.id, r.plan!.revision, remark)
+        : kind === "cancel"
+          ? await runs.cancel(r.id)
+          : await runs.order(r.id);
+    if (v !== version) return;
+    current.value = next;
+    cancelRequested.value = kind === "cancel" && isRunning(next);
+    schedule();
+    void loadHistory();
+  } catch (e) {
+    if (v === version) error.value = (e as Error).message;
+  } finally {
+    if (v === version) busy.value = false;
+  }
+}
+function enter(e: KeyboardEvent) {
+  if (!e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    void send();
+  }
+}
+</script>
+<template>
+  <div class="agent-page page-enter">
+    <section class="agent-toolbar">
+      <div>
+        <span class="eyebrow">OBSERVE · UNDERSTAND · ACT</span>
+        <h1>农事助手<span class="small-ai-badge">AI</span></h1>
+      </div>
+      <button class="button secondary" :disabled="working" @click="reset">
+        <Icon name="plus" :size="16" />新对话
+      </button>
+    </section>
+    <div class="agent-layout agent-v1">
+      <div class="conversation">
+        <div class="conversation-scroll">
+          <div v-if="!current" class="chat-welcome">
+            <span class="assistant-emblem"><Icon name="leaf" :size="37" /></span
+            ><span class="eyebrow">番茄田里的问题，一起找依据</span>
+            <h2>从一片黄叶，<br />走到下一步行动。</h2>
+            <p>带上照片和地块记录。<br />先看依据，再确认巡查安排。</p>
+            <div class="question-list">
+              <button
+                @click="
+                  input =
+                    '番茄下部叶片发黄，请结合地块记录分析可能原因，列出缺失信息，并起草人工巡查方案。';
+                  showUpload = true;
+                "
+              >
+                <Icon name="camera" :size="20" /><span
+                  ><b>叶片发黄，该先检查什么？</b
+                  ><small>照片观察 · 农技依据 · 巡查草案</small></span
+                ><Icon name="arrow" :size="17" /></button
+              ><button
+                @click="
+                  input =
+                    '分析当前地块近24小时环境，说明数据来源和局限，是否还需要测量土壤水分？'
+                "
+              >
+                <Icon name="drop" :size="20" /><span
+                  ><b>这块田需要浇水吗？</b
+                  ><small>先核实环境和土壤信息</small></span
+                ><Icon name="arrow" :size="17" />
+              </button>
+            </div>
+            <p v-if="farm.demo" class="sample-notice">
+              当前为示例地块。登录后使用真实账号数据；未登录不会调用模型或创建工单。
+            </p>
+          </div>
+          <AgentRunCard
+            v-else
+            :run="current"
+            :busy="busy || cancelRequested"
+            @confirm="action('confirm', $event)"
+            @cancel="action('cancel')"
+            @refresh="action('refresh')"
+          />
+        </div>
+        <div class="composer-area">
+          <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
+          <p v-if="cancelRequested" class="small-label" role="status">
+            已请求停止，等待当前模型请求返回后结束。
+          </p>
+          <div v-if="showUpload || draft.image" class="agent-photo">
+            <ImageUpload
+              v-if="!draft.image"
+              :disabled="working"
+              @change="draft.image = $event"
+            />
+            <div v-else class="attached-photo">
+              <img :src="draft.image" alt="待分析的作物照片" /><span
+                >照片会与本次问题一起分析</span
+              ><button
+                class="text-link"
+                :disabled="working"
+                @click="
+                  draft.image = '';
+                  showUpload = false;
+                "
+              >
+                移除
+              </button>
+            </div>
+          </div>
+          <form class="composer" @submit.prevent="send">
+            <div class="composer-context">
+              <Icon name="pin" :size="14" /><span>{{ context }}</span
+              ><span v-if="current" class="small-label">继续当前地块对话</span>
+            </div>
+            <textarea
+              v-model="input"
+              :disabled="working"
+              rows="2"
+              maxlength="4000"
+              aria-label="向农事助手提问"
+              placeholder="描述症状，也可以补充生长阶段、最近浇水和施肥情况…"
+              @keydown.enter="enter"
+            />
+            <div class="composer-actions">
+              <button
+                type="button"
+                class="composer-attach"
+                :disabled="working"
+                @click="showUpload = !showUpload"
+              >
+                <Icon name="camera" :size="17" />附上照片</button
+              ><span>Shift + Enter 换行</span
+              ><button
+                class="send-button"
+                type="submit"
+                :disabled="working || !input.trim()"
+                aria-label="发送消息"
+              >
+                <Icon name="up" :size="20" />
+              </button>
+            </div>
+          </form>
+          <p class="composer-hint">
+            {{
+              user.farmer
+                ? "AI 分析供现场核实；只有确认卡片会创建人工巡查工单。"
+                : "登录后开始分析。第一版知识库聚焦番茄。"
+            }}
+          </p>
+        </div>
+      </div>
+      <aside class="context-panel">
+        <span class="eyebrow">IN CONTEXT</span>
+        <h3>这次关注哪块田</h3>
+        <label class="context-selector"
+          ><Icon name="leaf" :size="19" /><select
+            :value="farm.selectedId"
+            :disabled="working"
+            aria-label="助手关注的地块"
+            @change="
+              farm.select(Number(($event.target as HTMLSelectElement).value))
+            "
+          >
+            <option v-if="!farm.plots.length" value="">暂无地块</option>
+            <option v-for="p in farm.plots" :key="p.plotId" :value="p.plotId">
+              {{ p.plotCode }} · {{ farm.cropName(p.cropId) }}
+            </option>
+          </select></label
+        >
+        <p class="small-label">
+          环境表包含模拟数据，分析中会标明来源。非番茄地块不会套用番茄知识。
+        </p>
+        <div class="context-divider"></div>
+        <span class="eyebrow">RECENT TASKS</span>
+        <h3>最近的任务</h3>
+        <p v-if="!history.length" class="small-label">
+          {{
+            user.farmer
+              ? "完成一次分析后，记录会保存在这里。"
+              : "登录后查看自己的任务。"
+          }}
+        </p>
+        <div class="run-history">
+          <button
+            v-for="r in history"
+            :key="r.id"
+            :class="{ selected: r.id === current?.id }"
+            :disabled="working"
+            @click="selectRun(r)"
+          >
+            <b>{{ r.question }}</b
+            ><small>{{ r.plotCode }} · {{ statusName(r.status) }}</small>
+          </button>
+        </div>
+        <div class="context-divider"></div>
+        <p class="small-label">
+          照片只用于本次模型分析，不保存原图。任务、证据和已确认的工单保存在服务端。
+        </p>
+      </aside>
+    </div>
+  </div>
+</template>

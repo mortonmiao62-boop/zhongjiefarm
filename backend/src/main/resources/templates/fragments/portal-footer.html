@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"></head>
+<body>
+<footer class="fj-footer" th:fragment="footer">
+    <div class="container position-relative">
+        <div class="row g-4">
+            <div class="col-lg-4">
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <span style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#22c55e,#4ade80);display:inline-flex;align-items:center;justify-content:center;font-size:18px">🌾</span>
+                    <span class="brand-mark">种界农田数字化管理平台</span>
+                </div>
+                <p class="small opacity-75 mb-0" style="max-width:320px;line-height:1.8">
+                    基于实时数据，实现农田环境数字化监测与农作物生长管理，助力科学种植与精准决策。
+                </p>
+            </div>
+            <div class="col-6 col-lg-2">
+                <h6>快速导航</h6>
+                <a class="foot-link" href="/">首页</a>
+                <a class="foot-link" href="/crops">农作物百科</a>
+                <a class="foot-link" href="/simdata">实时数据</a>
+                <a class="foot-link" href="/adopt">认养农田</a>
+                <a class="foot-link" href="/orders">农事服务</a>
+                <a class="foot-link" href="/trace">溯源查询</a>
+                <a class="foot-link" href="/activity">活动公告</a>
+            </div>
+            <div class="col-6 col-lg-2">
+                <h6>关于平台</h6>
+                <a class="foot-link" href="/knowledge">种植科普</a>
+                <a class="foot-link" href="/warns">预警记录</a>
+                <a class="foot-link" href="/profile">个人中心</a>
+            </div>
+            <div class="col-lg-4">
+                <h6>适用场景</h6>
+                <p class="small opacity-75 mb-0" style="line-height:1.8">
+                    农业教学 · 科研示范 · 种植决策辅助
+                </p>
+                <a href="/admin/login" class="d-inline-block mt-3" style="color:#fbbf24;font-weight:600;font-size:.85rem">🔐 管理员入口 →</a>
+            </div>
+        </div>
+        <div class="divider d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span class="small opacity-60">© 2026 种界农田 · 版权所有</span>
+            <span class="small opacity-60">数字化农业 · 智慧种植</span>
+            <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" class="small opacity-60" style="color:inherit;text-decoration:none">鲁ICP备2026053421号</a>
+        </div>
+    </div>
+</footer>
+</body>
+</html>

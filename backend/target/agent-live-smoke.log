@@ -1,0 +1,19 @@
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.129 s <<< FAILURE! - in com.zhongjie.farm.agent.AgentLiveSmokeTest
+[ERROR] realModelCanUseToolsAndDraftWithoutExecuting  Time elapsed: 0.125 s  <<< FAILURE!
+org.opentest4j.AssertionFailedError: Configure DashScope before running live smoke ==> expected: <true> but was: <false>
+	at com.zhongjie.farm.agent.AgentLiveSmokeTest.realModelCanUseToolsAndDraftWithoutExecuting(AgentLiveSmokeTest.java:24)
+
+[ERROR] Failures: 
+[ERROR]   AgentLiveSmokeTest.realModelCanUseToolsAndDraftWithoutExecuting:24 Configure DashScope before running live smoke ==> expected: <true> but was: <false>
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:2.22.2:test (default-test) on project zhongjie-farm: There are test failures.
+[ERROR] 
+[ERROR] Please refer to D:\���洢��\15131\Desktop\zhongjie-farm\backend\target\surefire-reports for the individual test results.
+[ERROR] Please refer to dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[ERROR] -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException

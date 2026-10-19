@@ -1,0 +1,86 @@
+/* Browser integration fixtures, NOT a real-model evaluation. No real orders are created. */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const base = process.env.PREVIEW_URL || 'http://127.0.0.1:5173/ai/';
+const output = path.resolve(__dirname, '../../../../doc/ui-review');
+(async () => {
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1100 }, reducedMotion: 'reduce' });
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    const ok = data => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 200, farmData: data }) });
+    const checks = []; const check = (name, value = true) => { assert.ok(value, name); checks.push(name); console.log('PASS', name); };
+    let signedIn = false, task = null, polls = 0, confirmationCount = 0, sent, confirmation, failStart = false;
+    await page.route('**/wxapi/farmer/me', r => r.fulfill(signedIn ? ok({ farmerId: 7, farmerName: '测试农户' }) : { status: 401, contentType: 'application/json', body: '{"code":401,"msg":"请登录"}' }));
+    await page.route('**/wxapi/farmer/login', r => { signedIn = true; return r.fulfill(ok({ farmerId: 7, farmerName: '测试农户' })); });
+    await page.route('**/wxapi/plot/my/7', r => r.fulfill(ok([{ plotId: 71, plotCode: '测试番茄田', cropId: 4, plotArea: 3, soilType: '壤土', plotStatus: 1 }])));
+    await page.route('**/web/crop/all', r => r.fulfill(ok([{ cropId: 4, cropName: '番茄' }])));
+    await page.route('**/wxapi/warn/my/7', r => r.fulfill(ok([])));
+    await page.route('**/wxapi/sim/trend/**', r => r.fulfill(ok([])));
+    await page.route('**/web/ai/runs**', async route => {
+      const req = route.request(), url = new URL(req.url());
+      if (url.pathname.endsWith('/runs') && req.method() === 'GET') return route.fulfill(ok(task ? [task] : []));
+      if (url.pathname.endsWith('/runs') && req.method() === 'POST') {
+        if (failStart) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"code":503,"msg":"测试：服务暂不可用"}' });
+        sent = req.postDataJSON(); polls = 0;
+        task = { id: '12345678-1234-1234-1234-123456789012', question: sent.question, plotId: 71, plotCode: '测试番茄田', cropName: '番茄', status: 'running', createdAt: Date.now(), updatedAt: Date.now(), hasImage: !!sent.imageBase64, modelCalls: 1, toolCalls: 1, answer: '', steps: [{ name: 'get_plot_context', label: '读取地块与农事记录', status: 'running', startedAt: Date.now(), finishedAt: 0 }], evidence: [], degraded: false };
+        return route.fulfill(ok(task));
+      }
+      if (url.pathname.endsWith('/confirm')) {
+        confirmationCount++; confirmation = req.postDataJSON();
+        task.status = 'completed'; task.order = { orderId: 99, orderStatus: 0, serviceType: '田间巡查', remark: confirmation.remark }; task.plan.remark = confirmation.remark;
+        return route.fulfill(ok(task));
+      }
+      if (url.pathname.endsWith('/order')) { task.order.orderStatus = 2; task.order.dealRemark = '已完成现场观察，等待农户补充记录'; return route.fulfill(ok(task)); }
+      if (url.pathname.endsWith('/cancel')) { task.status = 'cancelled'; return route.fulfill(ok(task)); }
+      polls++;
+      if (polls >= 2 && task.status === 'running') {
+        task.status = 'awaiting_confirmation'; task.modelCalls = 3; task.toolCalls = 4;
+        task.steps[0].status = 'success'; task.steps[0].finishedAt = Date.now(); task.steps[0].summary = '已读取地块';
+        task.answer = '测试分析：**先核实土壤水分**。[FIELD] <img src=x onerror="window.__unsafe=1"><script>window.__unsafe=1</script>';
+        task.evidence = [{ id: 'FIELD', kind: 'field', title: '地块记录', source: '测试数据库', text: '{"crop":"番茄"}', scope: '仅为界面测试数据', collectedAt: Date.now() }, { id: 'TOMATO-01', kind: 'knowledge', title: '番茄黄叶排查', source: '大学推广资料', text: '症状需要结合现场核实。', url: 'https://www.extension.umd.edu/resource/key-common-problems-tomatoes', scope: '中文摘要，不作为本地施药依据', collectedAt: Date.now() }];
+        task.plan = { revision: 1, title: '番茄黄叶现场巡查', serviceType: '田间巡查', remark: '检查叶背和土壤水分', hypotheses: ['水分异常尚待核实'], missingInfo: ['近期浇水记录'], actions: ['拍摄叶背', '记录根区湿润情况'], evidenceIds: ['FIELD', 'TOMATO-01'] };
+      }
+      return route.fulfill(ok(task));
+    });
+    await page.goto(base); await page.getByRole('heading', { name: /今天，田里怎么样/ }).waitFor(); check('Overview remains available');
+    await page.getByRole('link', { name: /作物诊室/ }).first().click();
+    await page.locator('input[type=file]').setInputFiles({ name: 'bad.txt', mimeType: 'text/plain', buffer: Buffer.from('bad') });
+    check('Reject invalid photo', (await page.locator('.upload .error').innerText()).includes('请选择'));
+    const photo = await page.screenshot({ clip: { x: 300, y: 100, width: 80, height: 80 } });
+    await page.locator('input[type=file]').setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: photo });
+    await page.locator('.upload .preview').waitFor();
+    await page.getByRole('button', { name: /带上照片/ }).click();
+    await page.locator('.attached-photo img').waitFor(); check('Photo transfers to agent in memory');
+    await page.getByRole('button', { name: '发送消息', exact: true }).click(); await page.locator('dialog[open]').waitFor(); check('Guest must log in');
+    await page.getByRole('textbox', { name: '手机号', exact: true }).fill('13800000000');
+    await page.getByRole('textbox', { name: '密码', exact: true }).fill('fixture-password');
+    await page.locator('.login-form button').click(); await page.locator('dialog[open]').waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.querySelector('.composer-context')?.textContent.includes('测试番茄田'));
+    check('Photo survives login', await page.locator('.attached-photo img').count() === 1);
+    await page.getByRole('button', { name: '发送消息', exact: true }).click();
+    await page.getByRole('button', { name: '停止分析', exact: true }).waitFor(); check('Actual running state is shown');
+    check('Only current question/context/photo sent', sent.plotId === 71 && sent.imageBase64.startsWith('data:image/jpeg') && !sent.messages);
+    await page.getByRole('button', { name: '确认并创建巡查工单', exact: true }).waitFor(); check('Plan waits for confirmation', confirmationCount === 0);
+    check('Sanitize model HTML', !(await page.evaluate(() => window.__unsafe)) && await page.locator('.run-card .bubble img').count() === 0);
+    await page.getByText('番茄黄叶排查', { exact: false }).click(); check('Evidence opens source', (await page.getByRole('link', { name: /查看原始资料/ }).getAttribute('href')).startsWith('https://www.extension.umd.edu/'));
+    fs.mkdirSync(output, { recursive: true }); await page.screenshot({ path: path.join(output, 'agent-v1-desktop.png'), fullPage: true });
+    await page.getByRole('textbox', { name: /提交给巡查人员的备注/ }).fill('请先查看叶背并记录土壤水分');
+    await page.getByRole('button', { name: '确认并创建巡查工单', exact: true }).click(); await page.getByText('工单 #99 · 待处理').waitFor();
+    check('Edited remark and revision submitted', confirmation.remark.includes('叶背') && confirmation.revision === 1 && confirmationCount === 1);
+    check('Confirmed plan cannot be submitted again', await page.getByRole('button', { name: '确认并创建巡查工单', exact: true }).count() === 0);
+    await page.getByRole('button', { name: '刷新状态', exact: true }).click(); await page.getByText('工单 #99 · 已完成').waitFor(); check('Read-back status can be refreshed');
+    await page.reload(); await page.locator('.run-history button').first().waitFor(); await page.locator('.run-history button').first().click(); await page.getByText('工单 #99 · 已完成').waitFor(); check('History restores after page reload');
+    await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: path.join(output, 'agent-v1-mobile.png'), fullPage: true });
+    check('Mobile has no horizontal overflow', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    check('Task history available on mobile', await page.locator('.run-history').isVisible());
+    await page.getByRole('button', { name: '新对话', exact: true }).click(); failStart = true;
+    await page.getByRole('textbox', { name: '向农事助手提问' }).fill('失败后保留的问题'); await page.getByRole('button', { name: '发送消息', exact: true }).click(); await page.getByRole('alert').filter({ hasText: '测试：服务暂不可用' }).waitFor();
+    check('Failed submission keeps question', await page.getByRole('textbox', { name: '向农事助手提问' }).inputValue() === '失败后保留的问题');
+    check('No browser runtime errors', errors.length === 0);
+    fs.writeFileSync(path.join(output, 'agent-v1-results.json'), JSON.stringify({ fixtureOnly: true, checks }, null, 2));
+    console.log(`${checks.length} browser checks passed`);
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

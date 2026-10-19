@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<head>
+    <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>农事服务 · 种界农田</title>
+    <link href="/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/css/farm.css">
+</head>
+<body>
+<div th:replace="fragments/portal-header :: header"></div>
+
+<div class="container my-4">
+    <div class="fj-section-title mb-3">🛠️ 农事服务<span class="sub">线上下单 · 管理员实地维护</span></div>
+    <div th:if="${farmer == null}" class="fj-empty"><span class="ico">🔐</span>请先<a href="/login" class="fw-bold" style="color:var(--fj-green)">登录</a>后再下单农事服务、查看我的工单</div>
+    <div th:unless="${farmer == null}" class="row g-3">
+        <div class="col-lg-4">
+            <div class="fj-card fj-card-pad">
+                <h6 class="fw-bold mb-3" style="color:var(--fj-green-dark)">📋 快速下单</h6>
+                <div class="mb-2"><label class="form-label small">选择地块</label><select class="form-select" id="oPlot"></select></div>
+                <div class="mb-2"><label class="form-label small">服务类型</label>
+                    <div class="d-flex flex-wrap gap-2" id="oType">
+                        <button class="btn-fj btn-sm" data-t="浇水" onclick="pickType(this)">💧 浇水</button>
+                        <button class="btn-fj-outline btn-sm" data-t="施肥" onclick="pickType(this)">🌱 施肥</button>
+                        <button class="btn-fj-outline btn-sm" data-t="驱虫" onclick="pickType(this)">🐛 驱虫</button>
+                        <button class="btn-fj-outline btn-sm" data-t="采摘" onclick="pickType(this)">🧺 采摘</button>
+                    </div>
+                </div>
+                <div class="mb-3"><label class="form-label small">备注</label><textarea class="form-control" id="oRemark" rows="2" placeholder="如：请在本周内完成浇水"></textarea></div>
+                <button class="btn-fj w-100" onclick="submitOrder()">提交工单</button>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <h6 class="fw-bold mb-3" style="color:var(--fj-green-dark)">📦 我的工单</h6>
+            <div id="orderList"></div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="fragments/portal-footer :: footer"></div>
+
+<script src="/js/bootstrap.bundle.min.js"></script>
+<script th:inline="javascript">
+var myId=[[${fid}]];
+var curType='浇水';
+var cropMap={};
+var statusTxt={0:'待处理',1:'处理中',2:'已完成',3:'已取消'};
+var statusCls={0:'fj-badge-amber',1:'fj-badge-amber',2:'fj-badge-green',3:'fj-badge-gray'};
+var typeIcon={'浇水':'💧','施肥':'🌱','驱虫':'🐛','采摘':'🧺'};
+
+function pickType(el){
+    curType=el.getAttribute('data-t');
+    document.querySelectorAll('#oType button').forEach(function(b){b.className='btn-fj-outline btn-sm'});
+    el.className='btn-fj btn-sm';
+}
+function loadPlots(){
+    fetch('/wxapi/plot/my/'+myId).then(r=>r.json()).then(function(d){
+        var ps=(d&&d.code===200&&d.farmData)?d.farmData:[];
+        var h='<option value="">请选择地块</option>';
+        ps.forEach(function(p){h+='<option value="'+p.plotId+'">'+p.plotCode+' · '+(cropMap[p.cropId]||'未种植')+'</option>'});
+        document.getElementById('oPlot').innerHTML=h;
+    });
+}
+function loadOrders(){
+    fetch('/web/order/my/'+myId).then(r=>r.json()).then(function(d){
+        var list=(d&&d.code===200&&d.farmData)?d.farmData:[];
+        if(!list.length){document.getElementById('orderList').innerHTML='<div class="fj-empty"><span class="ico">📦</span>暂无工单，快去下单吧</div>';return}
+        var h='';
+        list.forEach(function(o){
+            var st=o.orderStatus==null?0:o.orderStatus;
+            var t=o.createTime?o.createTime.substring(0,16).replace('T',' '):'';
+            h+='<div class="fj-card fj-card-pad mb-2"><div class="d-flex justify-content-between align-items-start">'
+              +'<div><span style="font-size:22px">'+(typeIcon[o.serviceType]||'🛠️')+'</span> <strong>'+o.serviceType+'</strong> <span class="small text-muted">· '+o.plotCode+' · '+(o.cropName||'')+'</span></div>'
+              +'<span class="fj-badge '+statusCls[st]+'">'+statusTxt[st]+'</span></div>'
+              +(o.remark?'<div class="small text-muted mt-1">📝 '+o.remark+'</div>':'')
+              +(o.dealRemark?'<div class="small mt-1" style="color:var(--fj-green-dark)">✅ 管理员回复：'+o.dealRemark+'</div>':'')
+              +'<div class="d-flex justify-content-between align-items-center mt-1"><div class="small text-muted">🕐 '+t+'</div><a href="javascript:void(0)" class="small text-decoration-none" style="color:var(--fj-green)" onclick="toggleFlow('+o.orderId+',this)">查看服务流程 ▾</a></div>'
+              +'<div id="flow_'+o.orderId+'" style="display:none" class="mt-2"></div></div>';
+        });
+        document.getElementById('orderList').innerHTML=h;
+    });
+}
+function toggleFlow(orderId,el){
+    var box=document.getElementById('flow_'+orderId);
+    if(box.style.display==='none'){
+        if(box.getAttribute('data-loaded')){box.style.display='';el.textContent='收起流程 ▴';}
+        else{
+            fetch('/web/order/flow/'+orderId).then(r=>r.json()).then(function(d){
+                var list=(d&&d.code===200&&d.farmData)?d.farmData:[];
+                box.innerHTML=renderFlow(list);
+                box.setAttribute('data-loaded','1');
+                box.style.display='';
+                el.textContent='收起流程 ▴';
+            });
+        }
+    }else{
+        box.style.display='none';
+        el.textContent='查看服务流程 ▾';
+    }
+}
+function renderFlow(list){
+    if(!list.length)return '<div class="small text-muted">暂无服务流程记录</div>';
+    var h='<div class="border-top pt-2 d-flex flex-column gap-2">';
+    list.forEach(function(f,i){
+        var t=f.flowTime?f.flowTime.substring(0,16).replace('T',' '):'';
+        var img=f.image?'<img src="'+f.image+'" style="width:100%;max-height:160px;object-fit:cover;border-radius:10px;margin-top:6px">':'';
+        var vid=f.video?'<video src="'+f.video+'" controls style="width:100%;max-height:160px;border-radius:10px;margin-top:6px"></video>':'';
+        h+='<div class="d-flex gap-2 align-items-start"><div style="width:24px;height:24px;border-radius:50%;background:#dcfce7;color:#16a34a;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0">'+(i+1)+'</div>'
+          +'<div class="flex-grow-1"><div class="d-flex justify-content-between"><span class="fw-bold small" style="color:var(--fj-green-dark)">'+f.stepName+'</span><span class="text-muted small">'+t+'</span></div>'
+          +(f.description?'<div class="small text-muted">'+f.description+'</div>':'')
+          +img+vid+'</div></div>';
+    });
+    h+='</div>';
+    return h;
+}
+function submitOrder(){
+    var pid=document.getElementById('oPlot').value;
+    if(!pid){alert('请选择地块');return}
+    fetch('/web/order/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({farmerId:myId,plotId:parseInt(pid),serviceType:curType,remark:document.getElementById('oRemark').value})})
+    .then(r=>r.json()).then(function(d){
+        if(d&&d.code===200){alert('下单成功');document.getElementById('oRemark').value='';loadOrders()}
+        else alert(d?d.msg:'下单失败');
+    });
+}
+if(myId){
+    fetch('/web/crop/all').then(r=>r.json()).then(function(d){
+        if(d&&d.code===200&&d.farmData)d.farmData.forEach(function(c){cropMap[c.cropId]=c.cropName});
+        loadPlots();loadOrders();
+    });
+}
+</script>
+</body>
+</html>

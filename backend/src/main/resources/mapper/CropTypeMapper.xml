@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.zhongjie.farm.mapper.CropTypeMapper">
+
+    <resultMap id="cropMap" type="com.zhongjie.farm.entity.CropType">
+        <id column="crop_id" property="cropId"/>
+        <result column="crop_name" property="cropName"/>
+        <result column="temp_min" property="tempMin"/>
+        <result column="temp_max" property="tempMax"/>
+        <result column="humidity_min" property="humidityMin"/>
+        <result column="humidity_max" property="humidityMax"/>
+        <result column="light_min" property="lightMin"/>
+        <result column="light_max" property="lightMax"/>
+        <result column="growth_days" property="growthDays"/>
+        <result column="drought_threshold" property="droughtThreshold"/>
+        <result column="flood_threshold" property="floodThreshold"/>
+        <result column="crop_desc" property="cropDesc"/>
+        <result column="crop_image" property="cropImage"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
+    <select id="selectById" resultMap="cropMap">
+        SELECT * FROM crop_type WHERE crop_id = #{cropId}
+    </select>
+
+    <select id="selectAll" resultMap="cropMap">
+        SELECT * FROM crop_type ORDER BY crop_id
+    </select>
+
+    <select id="selectPage" resultMap="cropMap">
+        SELECT * FROM crop_type
+        <where>
+            <if test="cropName != null and cropName != ''">
+                AND crop_name LIKE CONCAT('%', #{cropName}, '%')
+            </if>
+        </where>
+        ORDER BY create_time DESC
+    </select>
+
+    <insert id="insertOne" parameterType="com.zhongjie.farm.entity.CropType"
+            useGeneratedKeys="true" keyProperty="cropId">
+        INSERT INTO crop_type (crop_name, temp_min, temp_max, humidity_min, humidity_max,
+            light_min, light_max, growth_days, drought_threshold, flood_threshold, crop_desc, crop_image)
+        VALUES (#{cropName}, #{tempMin}, #{tempMax}, #{humidityMin}, #{humidityMax},
+            #{lightMin}, #{lightMax}, #{growthDays}, #{droughtThreshold}, #{floodThreshold}, #{cropDesc}, #{cropImage})
+    </insert>
+
+    <update id="updateById" parameterType="com.zhongjie.farm.entity.CropType">
+        UPDATE crop_type
+        <set>
+            <if test="cropName != null">crop_name = #{cropName},</if>
+            <if test="tempMin != null">temp_min = #{tempMin},</if>
+            <if test="tempMax != null">temp_max = #{tempMax},</if>
+            <if test="humidityMin != null">humidity_min = #{humidityMin},</if>
+            <if test="humidityMax != null">humidity_max = #{humidityMax},</if>
+            <if test="lightMin != null">light_min = #{lightMin},</if>
+            <if test="lightMax != null">light_max = #{lightMax},</if>
+            <if test="growthDays != null">growth_days = #{growthDays},</if>
+            <if test="droughtThreshold != null">drought_threshold = #{droughtThreshold},</if>
+            <if test="floodThreshold != null">flood_threshold = #{floodThreshold},</if>
+            <if test="cropDesc != null">crop_desc = #{cropDesc},</if>
+            <if test="cropImage != null">crop_image = #{cropImage},</if>
+        </set>
+        WHERE crop_id = #{cropId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM crop_type WHERE crop_id = #{cropId}
+    </delete>
+
+</mapper>

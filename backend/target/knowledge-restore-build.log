@@ -1,0 +1,41 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ---------------------< com.zhongjie:zhongjie-farm >---------------------
+[INFO] Building �ֽ�ũ�����ֻ�����ϵͳV1.0 1.0.0
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- maven-resources-plugin:3.2.0:resources (default-resources) @ zhongjie-farm ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] Using 'UTF-8' encoding to copy filtered properties files.
+[INFO] Copying 1 resource
+[INFO] Copying 61 resources
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.10.1:compile (default-compile) @ zhongjie-farm ---
+[INFO] Changes detected - recompiling the module!
+[INFO] Compiling 106 source files to D:\���洢��\15131\Desktop\zhongjie-farm\backend\target\classes
+[INFO] /D:/���洢��/15131/Desktop/zhongjie-farm/backend/src/main/java/com/zhongjie/farm/service/FarmAgentService.java: D:\���洢��\15131\Desktop\zhongjie-farm\backend\src\main\java\com\zhongjie\farm\service\FarmAgentService.javaʹ����δ�����򲻰�ȫ�Ĳ�����
+[INFO] /D:/���洢��/15131/Desktop/zhongjie-farm/backend/src/main/java/com/zhongjie/farm/service/FarmAgentService.java: �й���ϸ��Ϣ, ��ʹ�� -Xlint:unchecked ���±��롣
+[INFO] 
+[INFO] --- maven-resources-plugin:3.2.0:testResources (default-testResources) @ zhongjie-farm ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] Using 'UTF-8' encoding to copy filtered properties files.
+[INFO] skip non existing resourceDirectory D:\���洢��\15131\Desktop\zhongjie-farm\backend\src\test\resources
+[INFO] 
+[INFO] --- maven-compiler-plugin:3.10.1:testCompile (default-testCompile) @ zhongjie-farm ---
+[INFO] Changes detected - recompiling the module!
+[INFO] Compiling 4 source files to D:\���洢��\15131\Desktop\zhongjie-farm\backend\target\test-classes
+[INFO] 
+[INFO] --- maven-surefire-plugin:2.22.2:test (default-test) @ zhongjie-farm ---
+[INFO] Tests are skipped.
+[INFO] 
+[INFO] --- maven-jar-plugin:3.2.2:jar (default-jar) @ zhongjie-farm ---
+[INFO] Building jar: D:\���洢��\15131\Desktop\zhongjie-farm\backend\target\zhongjie-farm-1.0.0.jar
+[INFO] 
+[INFO] --- spring-boot-maven-plugin:2.7.18:repackage (repackage) @ zhongjie-farm ---
+[INFO] Replacing main artifact with repackaged archive
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  23.532 s
+[INFO] Finished at: 2026-10-19T21:03:33+08:00
+[INFO] ------------------------------------------------------------------------

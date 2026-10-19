@@ -1,0 +1,45 @@
+<div class="admin-card">
+    <div class="d-flex justify-content-between mb-3">
+        <span class="fw-bold" style="color:#16a34a"><i class="bi bi-journal-text me-1"></i>科普文章管理</span>
+        <button class="btn-ad" onclick="addArticle()"><i class="bi bi-plus-lg me-1"></i>新增文章</button>
+    </div>
+    <div id="articleList"></div>
+</div>
+<!-- 弹窗 -->
+<div class="modal fade" id="articleModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:18px;border:none">
+    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-journal-text me-1"></i>文章信息</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body ad-form">
+        <div class="mb-2"><label class="form-label small">标题</label><input class="form-control form-control-sm" id="eaTitle"></div>
+        <div class="mb-2"><label class="form-label small">描述</label><textarea class="form-control form-control-sm" id="eaDesc" rows="3"></textarea></div>
+        <div class="mb-2"><label class="form-label small">图标</label><input class="form-control form-control-sm" id="eaImg" placeholder="如 🌾"></div>
+    </div>
+    <div class="modal-footer border-0"><button class="btn-ad-ghost" data-bs-dismiss="modal">取消</button><button class="btn-ad" id="articleSaveBtn">保存</button></div>
+</div></div></div>
+<script>
+var arts=[],editArtId=null;
+function loadArts(){
+    fetch('/web/article/list').then(r=>r.json()).then(function(d){
+        if(d.code!==200){alert(d.msg||'加载失败');return}
+        arts=d.farmData||[];renderArts();
+    }).catch(function(){alert('加载失败，请检查网络')});
+}
+function renderArts(){
+    var h='';
+    arts.forEach(function(a){
+        h+='<div class="d-flex align-items-center border-bottom py-3"><span style="width:48px;height:48px;border-radius:13px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);display:flex;align-items:center;justify-content:center;font-size:24px;margin-right:14px">'+(a.coverImage||'📄')+'</span><div class="flex-grow-1"><div class="fw-semibold">'+a.title+'</div><div class="text-muted small">'+a.content+'</div><div class="text-muted small mt-1">📅 '+(a.createTime?a.createTime.substring(0,10):'-')+'</div></div><button class="btn-ad-ghost btn-sm me-1" onclick="editArt('+a.articleId+')">编辑</button><button class="btn-ad-ghost btn-sm text-danger" onclick="delArt('+a.articleId+')">删除</button></div>';
+    });
+    document.getElementById('articleList').innerHTML=h||'<p class="text-muted text-center py-4">暂无文章</p>';
+}
+function addArticle(){editArtId=null;document.getElementById('eaTitle').value='';document.getElementById('eaDesc').value='';document.getElementById('eaImg').value='';new bootstrap.Modal('#articleModal').show()}
+function editArt(id){var a=arts.find(function(x){return x.articleId===id});if(!a)return;editArtId=id;document.getElementById('eaTitle').value=a.title;document.getElementById('eaDesc').value=a.content||'';document.getElementById('eaImg').value=a.coverImage||'';new bootstrap.Modal('#articleModal').show()}
+document.getElementById('articleSaveBtn').onclick=function(){
+    var t=document.getElementById('eaTitle').value.trim(),c=document.getElementById('eaDesc').value.trim(),i=document.getElementById('eaImg').value.trim()||'📄';
+    if(!t){alert('请输入标题');return}
+    var body=editArtId?JSON.stringify({articleId:editArtId,title:t,content:c,coverImage:i}):JSON.stringify({title:t,content:c,coverImage:i});
+    fetch(editArtId?'/web/article/modify':'/web/article/add',{method:editArtId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:body}).then(r=>r.json()).then(function(d){
+        if(d.code===200){bootstrap.Modal.getInstance('#articleModal').hide();loadArts();alert(editArtId?'已更新':'已发布')}else alert(d.msg||'操作失败');
+    }).catch(function(){alert('请求失败')});
+};
+function delArt(id){if(confirm('确认删除？'))fetch('/web/article/remove/'+id,{method:'DELETE'}).then(r=>r.json()).then(function(d){if(d.code===200){loadArts();alert('已删除')}else alert(d.msg||'删除失败')}).catch(function(){alert('请求失败')})}
+loadArts();
+</script>

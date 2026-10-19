@@ -1,0 +1,22 @@
+<div class="row g-3 mb-4">
+    <div class="col-md-3"><div class="ad-stat"><span class="ico ico-green"><i class="bi bi-grid-1x2"></i></span><div><div class="num text-success" id="adPlot">0</div><div class="lbl">地块总数</div></div></div></div>
+    <div class="col-md-3"><div class="ad-stat"><span class="ico ico-sky"><i class="bi bi-people"></i></span><div><div class="num" style="color:#0284c7" id="adFarmer">0</div><div class="lbl">注册用户</div></div></div></div>
+    <div class="col-md-3"><div class="ad-stat"><span class="ico ico-amber"><i class="bi bi-flower1"></i></span><div><div class="num" style="color:#d97706" id="adCrop">0</div><div class="lbl">作物品种</div></div></div></div>
+    <div class="col-md-3"><div class="ad-stat"><span class="ico ico-rose"><i class="bi bi-exclamation-triangle"></i></span><div><div class="num" style="color:#e11d48" id="adWarn">0</div><div class="lbl">未处理预警</div></div></div></div>
+</div>
+<div class="admin-card" style="position:relative;height:360px"><canvas id="adminChart"></canvas></div>
+<script src="/js/chart.min.js"></script>
+<script>
+(function(){
+    fetch('/web/plot/page?pageNum=1&pageSize=500').then(r=>r.json()).then(d=>{if(d.code===200)document.getElementById('adPlot').textContent=d.farmData.length});
+    fetch('/web/farmer/page?pageNum=1&pageSize=500').then(r=>r.json()).then(d=>{if(d.code===200)document.getElementById('adFarmer').textContent=d.farmData.length});
+    fetch('/web/crop/all').then(r=>r.json()).then(d=>{if(d.code===200)document.getElementById('adCrop').textContent=d.farmData.length});
+    fetch('/web/warn/page?pageNum=1&pageSize=500&dealFlag=0').then(r=>r.json()).then(d=>{if(d.code===200)document.getElementById('adWarn').textContent=d.farmData.length});
+    fetch('/web/sim/trend?days=7').then(r=>r.json()).then(function(d){
+        var labels=[],temp=[],hum=[];
+        (d&&d.farmData||[]).forEach(function(x){labels.push(x.d);temp.push(x.temperature);hum.push(x.humidity)});
+        if(!labels.length){labels=['暂无数据'];temp=[0];hum=[0];}
+        new Chart(document.getElementById('adminChart'),{type:'line',data:{labels:labels,datasets:[{label:'温度℃',borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,.12)',fill:true,tension:.4,borderWidth:2.5,pointRadius:0,data:temp},{label:'湿度%',borderColor:'#0ea5e9',backgroundColor:'rgba(14,165,233,.10)',fill:true,tension:.4,borderWidth:2.5,pointRadius:0,data:hum}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',align:'end'}}}});
+    });
+})();
+</script>
