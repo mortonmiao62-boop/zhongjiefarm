@@ -1,0 +1,12 @@
+<view style="display:flex;flex-direction:column;align-items:center;padding:120rpx 60rpx 0;background:linear-gradient(180deg,#f6f8f5,#eaf5ec);min-height:100vh;box-sizing:border-box">
+  <view style="font-size:80rpx;margin-bottom:24rpx">🌱</view>
+  <view style="font-size:38rpx;font-weight:700;color:#166534;margin-bottom:8rpx">用户注册</view>
+  <view style="font-size:26rpx;color:#aaa;margin-bottom:50rpx">注册后可认养农田查看实时数据</view>
+  <input style="width:100%;background:#fff;border-radius:16rpx;padding:22rpx 24rpx;font-size:28rpx;margin-bottom:18rpx;box-shadow:0 2rpx 8rpx rgba(0,0,0,0.04)" placeholder="姓名" value="{{name}}" bindinput="onName"/>
+  <input style="width:100%;background:#fff;border-radius:16rpx;padding:22rpx 24rpx;font-size:28rpx;margin-bottom:18rpx;box-shadow:0 2rpx 8rpx rgba(0,0,0,0.04)" placeholder="手机号" type="number" value="{{phone}}" bindinput="onPhone"/>
+  <input style="width:100%;background:#fff;border-radius:16rpx;padding:22rpx 24rpx;font-size:28rpx;margin-bottom:18rpx;box-shadow:0 2rpx 8rpx rgba(0,0,0,0.04)" placeholder="设置密码" password value="{{pass}}" bindinput="onPass"/>
+  <input style="width:100%;background:#fff;border-radius:16rpx;padding:22rpx 24rpx;font-size:28rpx;margin-bottom:32rpx;box-shadow:0 2rpx 8rpx rgba(0,0,0,0.04)" placeholder="地区" value="{{village}}" bindinput="onVillage"/>
+  <view style="width:100%;padding:24rpx;background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;border-radius:48rpx;font-size:30rpx;text-align:center;font-weight:600;box-shadow:0 6rpx 20rpx rgba(22,163,74,0.25)" bindtap="doReg">注册</view>
+  <view wx:if="{{err}}" style="color:#dc2626;font-size:26rpx;margin-top:24rpx">{{err}}</view>
+  <view style="margin-top:32rpx;font-size:26rpx;color:#999">已有账号？<text style="color:#22c55e;font-weight:600" bindtap="goLogin">去登录</text></view>
+</view>

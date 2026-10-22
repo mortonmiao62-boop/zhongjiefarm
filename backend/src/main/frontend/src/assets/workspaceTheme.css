@@ -1,0 +1,725 @@
+/* Shared shell and semantic colors across all three workspaces. */
+.workspace {
+  --accent: #287456;
+  --accent-deep: #1d5b43;
+  --accent-soft: #e8f4ec;
+  --accent-border: #c1decc;
+  --accent-ink: #24503d;
+  --success: #267451;
+  --warning: #9a651b;
+  --danger: #b64f46;
+  --info: #286e99;
+  --ink: #263b46;
+  --muted: #637985;
+  --line: #dce5e8;
+  --green: var(--accent);
+  --green-dark: var(--accent-deep);
+  --green-light: var(--accent-soft);
+  background: #f4f7f8;
+  color: var(--ink);
+}
+.workspace[data-page="chat"] {
+  --accent: #7056b4;
+  --accent-deep: #58408f;
+  --accent-soft: #f0ebfa;
+  --accent-border: #d5c8ed;
+  --accent-ink: #554184;
+}
+.workspace[data-page="diagnose"] {
+  --accent: #207f97;
+  --accent-deep: #176479;
+  --accent-soft: #e4f3f7;
+  --accent-border: #b8dfe7;
+  --accent-ink: #225e70;
+}
+.workspace-body {
+  background:
+    radial-gradient(ellipse at 95% 0%, #e2eff2 0%, transparent 38%), #f5f7f8;
+}
+[data-page="chat"] .workspace-body {
+  background:
+    radial-gradient(ellipse at 100% 0%, #e9e1f5 0%, transparent 40%), #f7f6fa;
+}
+[data-page="diagnose"] .workspace-body {
+  background:
+    radial-gradient(ellipse at 100% 0%, #dceef5 0%, transparent 42%), #f3f8fa;
+}
+.workspace .sidebar {
+  background: linear-gradient(160deg, #193e46 0%, #183c39 65%, #203f3a 100%);
+  color: #f0f7f5;
+  border-right: 1px solid #173a3d;
+  box-shadow: 5px 0 25px #17383d0a;
+}
+.sidebar .brand {
+  color: #f3f6ed;
+}
+.sidebar .brand-symbol {
+  background: #34645f;
+  color: #e9d69a;
+  border: 1px solid #588079;
+}
+.sidebar .brand small {
+  color: #a4c3bc;
+}
+.sidebar .brand-period {
+  color: #dbc276;
+}
+.sidebar .workspace-label {
+  background: #ffffff08;
+  border-color: #ffffff22;
+  color: #c3d8d2;
+}
+.sidebar .mini-dot {
+  background: #b6ce8e;
+}
+.sidebar .nav-label {
+  color: #92b3ac;
+}
+.sidebar .nav-label span {
+  color: #92b3ac;
+}
+.sidebar .main-nav > a {
+  color: #c7dcd6;
+  border-radius: 9px;
+  border: 1px solid transparent;
+}
+.sidebar .main-nav > a:hover {
+  background: #ffffff0c;
+  color: white;
+}
+.sidebar .main-nav > a.current {
+  background: #dcecd8;
+  color: #214b3c;
+  border-color: #bfd4b5;
+  box-shadow: 0 4px 14px #081f1c18;
+}
+.sidebar .main-nav > a[href*="assistant"].current {
+  background: #e7dcf8;
+  color: #59408c;
+  border-color: #d1bfe9;
+}
+.sidebar .main-nav > a[href*="diagnose"].current {
+  background: #cfedf4;
+  color: #225d72;
+  border-color: #9dcfdd;
+}
+.sidebar .main-nav > a:nth-child(1) > svg {
+  color: #a6c58d;
+}
+.sidebar .main-nav > a:nth-child(2) > svg {
+  color: #c4abe9;
+}
+.sidebar .main-nav > a:nth-child(3) > svg {
+  color: #87c8dc;
+}
+.sidebar .main-nav > a.current > svg {
+  color: inherit;
+}
+.sidebar .nav-end {
+  opacity: 0.8;
+}
+.sidebar .note-sun {
+  color: #e4c879;
+}
+.sidebar .sidebar-note .eyebrow {
+  color: #a2bcb1;
+}
+.sidebar .sidebar-note p {
+  color: #f3edcf;
+}
+.sidebar .sidebar-note > span:last-of-type {
+  color: #a6c2b7;
+}
+.sidebar .note-lines,
+.sidebar .note-lines:after {
+  border-color: #7f9e794d;
+}
+.sidebar .account {
+  border-color: #ffffff20;
+  color: #edf5ef;
+}
+.sidebar .account-avatar {
+  background: #335d57;
+  color: #d1e5ca;
+}
+.sidebar .account small,
+.sidebar .sidebar-footer {
+  color: #a7c0b8;
+}
+.topbar {
+  background: #ffffffc9;
+  backdrop-filter: blur(14px);
+  border-color: #dde6e8;
+}
+.breadcrumb b {
+  color: var(--accent-ink);
+}
+.breadcrumb {
+  color: #70858f;
+}
+.mode-pill {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+}
+.mode-pill .mini-dot {
+  background: var(--accent);
+}
+.workspace .page-heading,
+.workspace .agent-toolbar {
+  position: relative;
+  padding: 25px 28px;
+  border: 1px solid var(--accent-border);
+  border-radius: 16px;
+  background: linear-gradient(115deg, #fff 0%, var(--accent-soft) 100%);
+  box-shadow: 0 6px 26px #233e4d04;
+  overflow: hidden;
+}
+.workspace .page-heading {
+  margin-bottom: 23px;
+}
+.workspace .page-heading h1 {
+  color: var(--accent-ink);
+}
+.workspace .page-heading .eyebrow,
+.workspace .agent-toolbar .eyebrow {
+  color: var(--accent);
+}
+.workspace .page-heading p {
+  color: #617985;
+}
+.workspace .button.primary,
+.workspace .send-button,
+.workspace .login-form button {
+  background: var(--accent);
+  color: white;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.workspace .button.primary:hover,
+.workspace .send-button:hover,
+.workspace .login-form button:hover {
+  background: var(--accent-deep);
+}
+.workspace .button.secondary {
+  border-color: var(--accent-border);
+  color: var(--accent-ink);
+  background: #ffffffd9;
+}
+.workspace .button.secondary:hover {
+  background: var(--accent-soft);
+}
+.workspace .text-link {
+  color: var(--accent);
+}
+.workspace button:focus-visible,
+.workspace a:focus-visible,
+.workspace select:focus-visible,
+.workspace [tabindex]:focus-visible {
+  outline-color: var(--accent);
+}
+.workspace input:focus,
+.workspace textarea:focus {
+  outline-color: var(--accent-border);
+  border-color: var(--accent);
+}
+.workspace .demo-strip {
+  background: #e8f2fb;
+  border-color: #c9deef;
+  color: #3d6c91;
+}
+.workspace .demo-strip button {
+  color: #2e6288;
+}
+.detail-grid {
+  border-radius: 14px;
+  overflow: hidden;
+  border-color: #dce6e6;
+  box-shadow: 0 5px 20px #26434e05;
+}
+.plot-summary {
+  background: linear-gradient(145deg, #fff, #f0f7ec);
+}
+.chart-panel {
+  background: #fff;
+}
+.field-select select {
+  color: #326854;
+}
+.next-steps {
+  gap: 18px;
+}
+.next-steps > a,
+.next-steps > button {
+  border: 1px solid #c9dfe8;
+  background: #eaf4f8;
+  border-radius: 12px;
+  padding: 22px;
+}
+.next-steps > button {
+  border-color: #dfd0b5;
+  background: #faf2e3;
+}
+.next-steps h3 {
+  color: #2e6075;
+}
+.next-steps > button h3 {
+  color: #886634;
+}
+.next-steps .eyebrow {
+  color: #5a8795;
+}
+.next-steps > button .eyebrow {
+  color: #9c8154;
+}
+.next-steps p {
+  color: #697e85;
+}
+.next-steps > button .step-icon {
+  background: #f0dfbd;
+  color: #8b6938;
+}
+/* Assistant: violet decisions, blue evidence, amber drafts, green receipts. */
+.agent-toolbar h1 {
+  color: #4f3d74;
+}
+.small-ai-badge {
+  background: #e6daf8;
+  color: #6b499f;
+  border-color: #ceb8ea;
+}
+.agent-v1 .conversation {
+  padding: 0;
+  background: #fff;
+  border: 1px solid #e0d8ec;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 7px 24px #5c407407;
+}
+.agent-v1 {
+  gap: 22px;
+}
+.chat-welcome {
+  max-width: none;
+  margin: 0;
+  padding: 30px 35px;
+  background:
+    radial-gradient(ellipse at 100% 0%, #ece5f9, transparent 60%),
+    linear-gradient(#fff, #fdfbff);
+}
+.assistant-emblem {
+  background: linear-gradient(140deg, #8266bb, #b7a0d8);
+  color: white;
+  box-shadow: 0 8px 20px #805eac25;
+}
+.chat-welcome > .eyebrow {
+  color: #8565a9;
+}
+.chat-welcome h2 {
+  color: #4b386d;
+}
+.chat-welcome > p {
+  color: #7b718b;
+}
+.question-list {
+  gap: 10px;
+}
+.question-list button {
+  padding: 16px;
+  border: 1px solid #ded3f0;
+  border-radius: 10px;
+  background: #f3eefb;
+  color: #8059ac;
+}
+.question-list button b {
+  color: #59417e;
+}
+.question-list button small {
+  color: #7c7190;
+}
+.question-list button:nth-child(2) {
+  background: #eaf4fa;
+  border-color: #cee3ef;
+  color: #3e829d;
+}
+.question-list button:nth-child(2) b {
+  color: #356d83;
+}
+.question-list button:hover {
+  filter: brightness(0.98);
+  background: #eae0f7;
+}
+.agent-v1 .context-panel {
+  padding: 24px 19px;
+  border: 1px solid #dfd8eb;
+  border-radius: 14px;
+  background: linear-gradient(155deg, #f0ebf8, #faf8fd);
+}
+.context-panel > .eyebrow {
+  color: #8c71ad;
+}
+.context-panel h3 {
+  color: #56456e;
+}
+.context-selector {
+  background: #fff;
+  border-color: #d6c7e7;
+  color: #8867aa;
+}
+.context-selector select {
+  color: #654e82;
+}
+.context-divider {
+  background: #dfd6ec;
+}
+.composer-area {
+  padding: 20px 24px;
+  background: #faf8fe;
+  border-top: 1px solid #e5ddee;
+}
+.composer {
+  background: white;
+  border-color: #cbb9e4;
+  box-shadow: 0 0 0 3px #f1eafa;
+}
+.composer-context {
+  color: #7d60a0;
+  background: #f7f2fc;
+  border-bottom: 1px solid #ece4f5;
+  border-radius: 8px 8px 0 0;
+}
+.composer textarea {
+  color: #3f3353;
+}
+.composer-attach {
+  color: #7a58a6;
+}
+.composer-demo {
+  color: #927636;
+}
+.msg.user .avatar {
+  background: #e5d6f5;
+  color: #7853a5;
+}
+.msg.user .bubble {
+  background: #eee5fa;
+  color: #4e386e;
+  border: 1px solid #e0d0f0;
+}
+.msg.assistant .avatar {
+  background: #dceff4;
+  color: #307a90;
+}
+.msg.assistant .bubble {
+  color: #334e5b;
+}
+.md a {
+  color: #377fa3;
+}
+.md code,
+.md pre {
+  background: #eff3f8;
+  color: #53657d;
+}
+.sample-notice {
+  background: #eaf3fc;
+  border-color: #caddf1;
+  color: #4e7395;
+}
+.run-heading .outlined-label {
+  background: #eee7f8;
+  color: #725297;
+  border-color: #d4c3e7;
+}
+.run-heading [data-status="awaiting_confirmation"] {
+  background: #fff1d6;
+  color: #93621b;
+  border-color: #ebd19a;
+}
+.run-heading [data-status="completed"] {
+  background: #e3f4e9;
+  color: #27734e;
+  border-color: #badcc5;
+}
+.run-heading [data-status="failed"],
+.run-heading [data-status="cancelled"] {
+  background: #fbece9;
+  color: #a54d46;
+  border-color: #eec8c0;
+}
+.run-progress li {
+  background: #f1f3f9;
+  border: 1px solid #e2e6f1;
+  color: #5a6485;
+}
+.run-progress li.running {
+  background: #f1e9fa;
+  border-color: #d9c7eb;
+  border-left: 3px solid #9773c2;
+  color: #7654a0;
+}
+.run-progress li.success {
+  background: #edf7f1;
+  border-color: #d5eadd;
+  color: #3d7b58;
+}
+.run-progress li.error {
+  background: #fcece9;
+  border-color: #f0d0c8;
+  color: #a85649;
+}
+.thinking {
+  color: #7954a3;
+  background: #f7f2fc;
+  padding: 12px;
+  border-radius: 8px;
+}
+.loading-orbit {
+  border-color: #e0d1ee;
+  border-top-color: var(--accent);
+}
+.evidence-list details {
+  border: 1px solid #cee0ed;
+  background: #f1f7fc;
+  border-radius: 9px;
+  padding: 13px 15px;
+  margin-bottom: 9px;
+}
+.evidence-list details[open] {
+  background: #f7fbfe;
+  border-color: #a6c9df;
+}
+.evidence-list h3 {
+  color: #356d8b;
+}
+.evidence-id {
+  color: #3378a0;
+  background: #dfedf8;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+.evidence-list pre {
+  background: #e8f1f8;
+  color: #4c6c82;
+  border-radius: 6px;
+}
+.evidence-scope {
+  color: #627f91;
+}
+.care-plan {
+  background: linear-gradient(130deg, #fff5e2, #fffaf0);
+  border-color: #ead5ac;
+}
+.care-plan > .eyebrow {
+  color: #a87c38;
+}
+.care-plan h3,
+.care-plan h4 {
+  color: #89652d;
+}
+.plan-remark textarea {
+  border-color: #ddc79e;
+  background: #fffefa;
+  color: #645335;
+}
+.order-receipt {
+  background: #e5f3e9;
+  border: 1px solid #bedbc8;
+  border-radius: 9px;
+  padding: 16px;
+  color: #32714c;
+}
+.order-receipt .text-link {
+  color: #32714c;
+}
+.run-history button {
+  background: #fff;
+  border-color: #e5deee;
+}
+.run-history button:hover,
+.run-history button.selected {
+  background: #e8def5;
+  border-color: #c6afe1;
+  color: #654584;
+}
+/* Crop clinic: cool diagnostic workspace and warm photographic guidance. */
+.diagnose-page .outlined-label {
+  background: #d8edf5;
+  color: #236b86;
+  border-color: #acd0e0;
+}
+.upload-panel,
+.diagnosis-panel {
+  border-color: #cddfe7;
+  border-radius: 15px;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 5px 24px #2e688208;
+}
+.upload-panel > .panel-heading {
+  background: #edf7fb;
+  border-bottom: 1px solid #d2e6ef;
+}
+.diagnosis-panel > .panel-heading {
+  background: #e8f4f0;
+  border-bottom: 1px solid #cce3da;
+}
+.diagnose-grid .step-number {
+  color: #3884a0;
+  background: #d5eaf4;
+  border-radius: 5px;
+  padding: 3px 7px;
+}
+.diagnosis-panel .step-number {
+  color: #3e826b;
+  background: #d3eade;
+}
+.diagnose-page .upload {
+  background: linear-gradient(145deg, #eff8fd, #e3f1f7);
+  border-color: #9cc9dc;
+  border-radius: 12px;
+  color: #4187a2;
+}
+.diagnose-page .upload:hover,
+.diagnose-page .upload.dragging {
+  background: #dfeff7;
+  border-color: #3a8fac;
+}
+.upload .ico {
+  color: #4489a4;
+}
+.upload .pick,
+.upload .re-pick {
+  background: #d4eaf5;
+  color: #2f7897;
+}
+.photo-tips {
+  background: #fff4e6;
+  border: 1px solid #f0dabd;
+  border-radius: 10px;
+  padding: 17px 19px;
+}
+.photo-tips h3 {
+  color: #9a703a;
+}
+.photo-tips p {
+  color: #947c5d;
+}
+.diagnosis-empty {
+  background: radial-gradient(ellipse at 50% 28%, #e1f2ed, transparent 60%);
+}
+.leaf-study {
+  background: #dbf0e7;
+  color: #4e9a79;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 12px #f0f8f3,
+    0 0 0 13px #dcece3;
+}
+.scan-corner {
+  border-color: #4e9a79;
+}
+.diagnosis-empty .eyebrow {
+  color: #5c9b87;
+}
+.diagnosis-empty h3 {
+  color: #346c60;
+}
+.observation-tags span {
+  background: #e1eef9;
+  border-color: #bfd6e9;
+  color: #4d7c9d;
+}
+.observation-tags span:nth-child(2) {
+  background: #eee5f8;
+  border-color: #d8c9e8;
+  color: #82609f;
+}
+.observation-tags span:nth-child(3) {
+  background: #fbefd9;
+  border-color: #e9d5ac;
+  color: #a27b3b;
+}
+.diagnose-note {
+  background: #e8f3fa;
+  border: 1px solid #ccdfed;
+  border-radius: 12px;
+  padding: 23px;
+  color: #4b7e9c;
+}
+.diagnose-note b {
+  color: #386b87;
+}
+.diagnose-note p {
+  color: #6a899b;
+}
+.login-dialog {
+  background: linear-gradient(145deg, #fff, #f1f4fa);
+  border: 1px solid #cedbe3;
+  box-shadow: 0 24px 80px #183b4140;
+}
+.login-dialog > .eyebrow {
+  color: #6591a2;
+}
+.login-form input {
+  background: white;
+  border-color: #cbdce4;
+  color: #304f5d;
+}
+.error-banner {
+  background: #fcece8;
+  border-color: #f0ccc2;
+  color: #a04c41;
+}
+.degraded-note {
+  background: #fff3dc;
+  color: #986b22;
+  padding: 12px;
+  border-radius: 7px;
+}
+.disclaimer {
+  background: #fbf4e9;
+  color: #94713f;
+  padding: 12px;
+  border-radius: 7px;
+}
+.workspace-footer {
+  color: #86949d;
+  border-top-color: #dfe6e9;
+}
+@media (max-width: 900px) {
+  .agent-v1 .context-panel {
+    position: static;
+  }
+  .agent-v1 {
+    gap: 16px;
+  }
+}
+@media (max-width: 600px) {
+  .workspace .page-heading,
+  .workspace .agent-toolbar {
+    padding: 21px 19px;
+    border-radius: 12px;
+  }
+  .chat-welcome {
+    padding: 23px 20px;
+  }
+  .composer-area {
+    padding: 15px;
+  }
+  .agent-v1 .context-panel {
+    padding: 20px;
+  }
+  .next-steps > a,
+  .next-steps > button {
+    padding: 18px;
+  }
+  .diagnose-note {
+    padding: 19px;
+  }
+  .question-list button {
+    padding: 13px;
+  }
+  .topbar {
+    backdrop-filter: none;
+  }
+}

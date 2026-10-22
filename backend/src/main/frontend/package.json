@@ -8,6 +8,8 @@
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
     "test:ui": "node scripts/verify-agent.cjs",
+    "test:farm": "node scripts/verify-sunny-farm.cjs",
+    "test:planting": "node scripts/verify-planting.cjs",
     "format": "prettier --write src vite.config.ts scripts/verify-ui.cjs",
     "preview": "vite preview"
   },
@@ -15,10 +17,12 @@
     "dompurify": "^3.4.17",
     "marked": "^12.0.2",
     "pinia": "^2.1.7",
+    "three": "^0.186.1",
     "vue": "^3.4.27",
     "vue-router": "^4.3.2"
   },
   "devDependencies": {
+    "@types/three": "^0.186.0",
     "@vitejs/plugin-vue": "^5.0.4",
     "prettier": "^3.9.10",
     "typescript": "^5.4.5",

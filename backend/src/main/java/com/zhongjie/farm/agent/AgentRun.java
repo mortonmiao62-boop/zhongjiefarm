@@ -15,6 +15,26 @@ public class AgentRun {
     public List<Evidence> evidence = new ArrayList<>();
     public Plan plan;
     public ServiceOrder order;
+    public String mode = "diagnosis";
+    public PlantingConditions plantingConditions;
+    public PlantingProposal planting;
+    public static class PlantingConditions {
+        public String region, season, soil, irrigation, previousCrop, goal;
+        public java.math.BigDecimal area;
+    }
+    public static class PlantingProposal {
+        public int revision = 1;
+        public List<CropCandidate> candidates = new ArrayList<>();
+        public List<String> missingInfo = new ArrayList<>();
+        public Long selectedCropId;
+        public long savedAt;
+        public String note;
+    }
+    public static class CropCandidate {
+        public Long cropId;
+        public String cropName, reason;
+        public List<String> conditions = new ArrayList<>(), risks = new ArrayList<>(), evidenceIds = new ArrayList<>();
+    }
     public static class Step {
         public String name, label, status = "running", summary;
         public long startedAt = System.currentTimeMillis(), finishedAt;

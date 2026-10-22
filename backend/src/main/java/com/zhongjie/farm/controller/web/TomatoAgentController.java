@@ -11,6 +11,7 @@ import java.util.List;
 @RequestMapping("/web/ai/runs")
 public class TomatoAgentController {
     @Resource private TomatoAgentService agent;
+    @Resource private PlantingAdvisor planting;
     @FarmerOnly @PostMapping
     public FarmResponse<AgentRun> start(@RequestBody TomatoAgentService.Request request, HttpSession session) {
         return FarmResponse.ok(agent.start(Auths.requireFarmerId(session), request));
@@ -25,6 +26,10 @@ public class TomatoAgentController {
     }
     @FarmerOnly @PostMapping("/{id}/cancel")
     public FarmResponse<AgentRun> cancel(@PathVariable String id, HttpSession session) { return FarmResponse.ok(agent.cancel(id, Auths.requireFarmerId(session))); }
+    @FarmerOnly @PostMapping("/{id}/planting/confirm")
+    public FarmResponse<AgentRun> confirmPlanting(@PathVariable String id, @RequestBody PlantingAdvisor.Confirmation request, HttpSession session) {
+        return FarmResponse.ok(planting.confirm(id, Auths.requireFarmerId(session), request));
+    }
     @FarmerOnly @PostMapping("/{id}/order")
     public FarmResponse<AgentRun> order(@PathVariable String id, HttpSession session) { return FarmResponse.ok(agent.refreshOrder(id, Auths.requireFarmerId(session))); }
 }

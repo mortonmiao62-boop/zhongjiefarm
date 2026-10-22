@@ -1,0 +1,98 @@
+/* Sunny farm: a quiet interface around a colorful landscape. */
+.topbar {
+  background: #ffffffd9;
+  border-bottom-color: #e1e9e5;
+}
+.nav-item.active {
+  background: #244b3c;
+  color: #fff;
+  box-shadow: 0 4px 12px #244b3c14;
+}
+.brand-symbol {
+  background: #244b3c;
+}
+.heading-dot {
+  color: #dd7657;
+}
+.page-heading .eyebrow {
+  color: #508993;
+}
+.demo-strip {
+  background: #edf5f8;
+  border-color: #d5e6ec;
+  color: #4d7882;
+}
+.demo-strip button {
+  color: #326573;
+}
+.field-panel {
+  background: white;
+  border-color: #dce6df;
+  border-radius: 14px;
+  box-shadow: 0 6px 28px #244b3c05;
+}
+.field-panel .panel-heading {
+  background: #fff;
+  padding: 24px 26px;
+}
+.field-panel .panel-heading .eyebrow {
+  color: #4f8992;
+}
+.field-legend {
+  background: #fcfdf9;
+  border-top: 1px solid #edf1e8;
+  padding: 14px 24px;
+}
+.legend-dot.gold {
+  background: #dd7657;
+}
+.plot-summary,
+.chart-panel {
+  background: white;
+}
+.metrics > div:first-child b {
+  color: #bd6e49;
+}
+.metrics > div:nth-child(2) b {
+  color: #367c8c;
+}
+.step-icon {
+  background: #e4f0ec;
+  color: #386e58;
+}
+.next-steps > a:first-child .step-icon {
+  background: #e4f1f6;
+  color: #447e92;
+}
+.status-label.warning {
+  color: #aa563e;
+  background: #fbede6;
+}
+.crop-label {
+  color: #477a43;
+}
+.message.user {
+  background: #eaf3ef;
+}
+.button.primary {
+  background: #244b3c;
+  box-shadow: 0 4px 10px #244b3c0d;
+}
+.button.primary:hover {
+  background: #386a51;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .metrics b {
+    animation: metric-appear 0.55s ease-out;
+  }
+  @keyframes metric-appear {
+    from {
+      opacity: 0.35;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}

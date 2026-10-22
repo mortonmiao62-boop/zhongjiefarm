@@ -7,7 +7,7 @@ import {
   ref,
   watch,
 } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { runs, isRunning, statusName, type AgentRun } from "../api/runs";
 import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
@@ -15,11 +15,13 @@ import { useAgentDraft } from "../stores/agentDraft";
 import AgentRunCard from "../components/AgentRunCard.vue";
 import ImageUpload from "../components/ImageUpload.vue";
 import Icon from "../components/Icon.vue";
+import PlantingWorkspace from "../components/PlantingWorkspace.vue";
 const emit = defineEmits<{ (e: "login"): void }>();
 const farm = useFarmStore(),
   user = useUserStore(),
   draft = useAgentDraft(),
-  route = useRoute();
+  route = useRoute(),
+  router = useRouter();
 const input = ref(""),
   error = ref(""),
   current = ref<AgentRun | null>(null),
@@ -133,11 +135,18 @@ function reset() {
 }
 async function selectRun(r: AgentRun) {
   if (working.value) return;
+  if (r.mode === "planting") {
+    void router.push({
+      path: "/assistant",
+      query: { mode: "planting", run: r.id },
+    });
+    return;
+  }
   const v = ++version;
   error.value = "";
   busy.value = true;
   try {
-    await farm.select(r.plotId);
+    if (r.plotId != null) await farm.select(r.plotId);
     const fresh = await runs.get(r.id);
     if (v === version) {
       current.value = fresh;
@@ -216,7 +225,11 @@ function enter(e: KeyboardEvent) {
 }
 </script>
 <template>
-  <div class="agent-page page-enter">
+  <PlantingWorkspace
+    v-if="route.query.mode === 'planting'"
+    @login="emit('login')"
+  />
+  <div v-else class="agent-page page-enter">
     <section class="agent-toolbar">
       <div>
         <span class="eyebrow">OBSERVE · UNDERSTAND · ACT</span>
@@ -269,6 +282,10 @@ function enter(e: KeyboardEvent) {
             @confirm="action('confirm', $event)"
             @cancel="action('cancel')"
             @refresh="action('refresh')"
+            @saved="
+              current = $event;
+              loadHistory();
+            "
           />
         </div>
         <div class="composer-area">

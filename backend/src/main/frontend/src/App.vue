@@ -47,7 +47,7 @@ onMounted(async () => {
 });
 </script>
 <template>
-  <div class="workspace">
+  <div class="workspace" :data-page="route.name">
     <button
       v-if="menuOpen"
       class="sidebar-scrim"

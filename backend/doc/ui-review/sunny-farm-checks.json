@@ -1,0 +1,23 @@
+{
+  "checks": [
+    "Title and instructions have space outside the 3D canvas",
+    "Real WebGL farm loads",
+    "Demo plots and distinct planning space",
+    "Selection updates field detail",
+    "Clicking the 3D field selects its real record",
+    "Wheel changes the rendered camera view",
+    "Drag rotates the rendered scene",
+    "Text stays outside canvas after zoom and drag",
+    "Preview clearly remains a draft",
+    "Planning entry keeps virtual target explicit",
+    "Flat list remains usable",
+    "Agent receives selected plot",
+    "Chart slider reads historical samples",
+    "Humidity chart uses blue palette",
+    "Mobile has no horizontal overflow",
+    "Mobile title and instructions cannot be covered by 3D",
+    "Graphics failure preserves selection and Agent entry",
+    "No browser runtime errors"
+  ],
+  "errors": []
+}

@@ -1,0 +1,43 @@
+<view style="padding-bottom:40rpx">
+  <!-- 天气头部 -->
+  <view style="background:linear-gradient(135deg,#14532d,#166534,#15803d);padding:44rpx 32rpx 50rpx;color:#fff;border-radius:0 0 40rpx 40rpx;position:relative;overflow:hidden">
+    <view style="position:absolute;top:-40rpx;right:-20rpx;width:200rpx;height:200rpx;background:rgba(255,255,255,0.06);border-radius:50%"></view>
+    <view style="position:absolute;bottom:-30rpx;left:-30rpx;width:120rpx;height:120rpx;background:rgba(255,255,255,0.04);border-radius:50%"></view>
+    <view style="display:flex;align-items:center;justify-content:space-between">
+      <view style="display:flex;align-items:center;font-size:24rpx;opacity:0.9">📍 <text style="margin-left:6rpx">{{loc}}</text></view>
+      <view style="display:flex;gap:14rpx;font-size:22rpx">
+        <view style="background:rgba(255,255,255,0.18);border-radius:12rpx;padding:6rpx 18rpx">🏞️ {{pc}} 地块</view>
+        <view style="background:rgba(255,255,255,0.18);border-radius:12rpx;padding:6rpx 18rpx">⚠️ {{wc}} 预警</view>
+      </view>
+    </view>
+    <view style="font-size:120rpx;font-weight:200;margin:12rpx 0 4rpx;letter-spacing:-4rpx">{{t}}°</view>
+    <view style="display:flex;gap:40rpx;font-size:24rpx;opacity:0.9"><text>💧 {{h}}%</text><text>🌧 {{r}}mm</text><text>☀️ {{lx}}lx</text></view>
+    <view style="display:inline-block;background:rgba(255,255,255,0.18);border-radius:12rpx;padding:8rpx 22rpx;font-size:22rpx;margin-top:16rpx;backdrop-filter:blur(4px)">{{pname||'暂未绑定地块'}}</view>
+  </view>
+
+  <!-- 功能宫格导航 -->
+  <view style="background:#fff;margin:24rpx;border-radius:24rpx;padding:24rpx 12rpx;box-shadow:0 4rpx 20rpx rgba(0,0,0,0.05)">
+    <view style="display:flex;flex-wrap:wrap">
+      <view wx:for="{{menus}}" wx:key="action" style="width:25%;text-align:center;padding:20rpx 0" bindtap="goMenu" data-action="{{item.action}}">
+        <view style="position:relative;display:inline-block">
+          <view style="font-size:48rpx">{{item.icon}}</view>
+          <view wx:if="{{item.action==='warn' && wc>0}}" style="position:absolute;top:-8rpx;right:-18rpx;background:#dc2626;color:#fff;border-radius:20rpx;font-size:20rpx;padding:2rpx 12rpx">{{wc}}</view>
+        </view>
+        <view style="font-size:24rpx;color:#555;margin-top:10rpx">{{item.label}}</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 环境实时数据 -->
+  <view style="font-size:30rpx;font-weight:700;color:#166534;margin:8rpx 28rpx 14rpx">🌡️ 环境实时数据</view>
+  <view style="display:flex;flex-wrap:wrap;margin:0 24rpx;gap:14rpx">
+    <view style="flex:1;min-width:calc(50% - 8rpx);background:#fff;border-radius:20rpx;padding:26rpx 20rpx;text-align:center;box-shadow:0 2rpx 12rpx rgba(0,0,0,0.04)">
+      <view style="font-size:44rpx;font-weight:700;color:#f59e0b">{{t}}°</view><view style="font-size:24rpx;color:#999;margin-top:8rpx">🌡️ 实时温度</view></view>
+    <view style="flex:1;min-width:calc(50% - 8rpx);background:#fff;border-radius:20rpx;padding:26rpx 20rpx;text-align:center;box-shadow:0 2rpx 12rpx rgba(0,0,0,0.04)">
+      <view style="font-size:44rpx;font-weight:700;color:#0ea5e9">{{h}}%</view><view style="font-size:24rpx;color:#999;margin-top:8rpx">💧 空气湿度</view></view>
+    <view style="flex:1;min-width:calc(50% - 8rpx);background:#fff;border-radius:20rpx;padding:26rpx 20rpx;text-align:center;box-shadow:0 2rpx 12rpx rgba(0,0,0,0.04)">
+      <view style="font-size:44rpx;font-weight:700;color:#f59e0b">{{lx}}lx</view><view style="font-size:24rpx;color:#999;margin-top:8rpx">☀️ 光照强度</view></view>
+    <view style="flex:1;min-width:calc(50% - 8rpx);background:#fff;border-radius:20rpx;padding:26rpx 20rpx;text-align:center;box-shadow:0 2rpx 12rpx rgba(0,0,0,0.04)">
+      <view style="font-size:44rpx;font-weight:700;color:#22c55e">{{r}}mm</view><view style="font-size:24rpx;color:#999;margin-top:8rpx">🌧️ 今日降雨</view></view>
+  </view>
+</view>

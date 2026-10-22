@@ -1,0 +1,83 @@
+{
+  "Date": "2026-10-22",
+  "Reason": "已校验的重复上传压缩包、历史日志、旧截图及可重新生成的测试输出",
+  "UploadsZipVerification": "40 files matched SHA256; zero missing or different",
+  "Deleted": [
+    {
+      "Path": "backend/uploads.zip",
+      "Files": 1,
+      "Bytes": 9700279.0
+    },
+    {
+      "Path": "backend/target/defense-review",
+      "Files": 4,
+      "Bytes": 1063720.0
+    },
+    {
+      "Path": "backend/target/surefire-reports",
+      "Files": 17,
+      "Bytes": 133252.0
+    },
+    {
+      "Path": "backend/target/test-classes",
+      "Files": 4,
+      "Bytes": 38552.0
+    },
+    {
+      "Path": "backend/target/generated-test-sources",
+      "Files": 0,
+      "Bytes": null
+    },
+    {
+      "Path": "backend/target/agent-final-build.log",
+      "Files": 1,
+      "Bytes": 351714.0
+    },
+    {
+      "Path": "backend/target/agent-live-smoke.log",
+      "Files": 1,
+      "Bytes": 1527.0
+    },
+    {
+      "Path": "backend/target/agent-test.log",
+      "Files": 1,
+      "Bytes": 249299.0
+    },
+    {
+      "Path": "backend/target/knowledge-restore-build.log",
+      "Files": 1,
+      "Bytes": 2762.0
+    },
+    {
+      "Path": "backend/target/knowledge-v2-build.log",
+      "Files": 1,
+      "Bytes": 353025.0
+    },
+    {
+      "Path": "backend/target/zhongjie-farm-1.0.0.jar.original",
+      "Files": 1,
+      "Bytes": 808057.0
+    },
+    {
+      "Path": "backend/doc/ui-review/farm-3d-desktop.png",
+      "Files": 1,
+      "Bytes": 318855.0
+    },
+    {
+      "Path": "backend/doc/ui-review/farm-3d-mobile.png",
+      "Files": 1,
+      "Bytes": 178876.0
+    }
+  ],
+  "Preserved": [
+    ".git",
+    ".backups",
+    "miniprogram",
+    "backend/uploads",
+    "backend/doc/knowledge",
+    "backend/src",
+    "backend/target/classes",
+    "backend/target/zhongjie-farm-1.0.0.jar",
+    "backend/src/main/frontend/node_modules"
+  ]
+}

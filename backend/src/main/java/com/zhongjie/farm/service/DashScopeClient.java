@@ -40,8 +40,18 @@ public class DashScopeClient {
     @Value("${ai.dashscope.chat-model:qwen-plus}")
     private String chatModel;
     /** 视觉模型 */
-    @Value("${ai.dashscope.vision-model:qwen-vl-plus}")
+    @Value("${ai.vision.model:${ai.dashscope.vision-model:qwen-vl-plus}}")
     private String visionModel;
+    @Value("${ai.chat.endpoint:https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions}")
+    private String chatEndpoint;
+    @Value("${ai.chat.api-key:${ai.dashscope.api-key:}}")
+    private String chatApiKey;
+    @Value("${ai.chat.model:${ai.dashscope.chat-model:qwen-plus}}")
+    private String agentModel;
+    @Value("${ai.vision.api-key:${ai.dashscope.api-key:}}")
+    private String visionApiKey;
+    @Value("${ai.vision.endpoint:https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions}")
+    private String visionEndpoint;
 
     /** JSON 解析器 */
     private final ObjectMapper mapper = new ObjectMapper();
@@ -54,9 +64,9 @@ public class DashScopeClient {
      * @return 接口响应 JSON，未配置或调用失败返回 null
      */
     public JsonNode chat(List<Object> messages, List<Map<String, Object>> tools) {
-        if (blank(apiKey)) { log.info("DashScope 未配置 API Key，AI 功能降级"); return null; }
+        if (blank(chatApiKey)) { log.info("Agent 文本模型未配置 API Key，AI 功能降级"); return null; }
         try {
-            return post(chatModel, messages, tools);
+            return post(agentModel, messages, tools, chatEndpoint, chatApiKey);
         } catch (Exception e) {
             log.error("DashScope 对话调用失败: {}", e.getMessage());
             return null;
@@ -71,7 +81,7 @@ public class DashScopeClient {
      * @return 模型回答文本，失败返回 null
      */
     public String vision(String imageBase64, String prompt) {
-        if (blank(apiKey)) { log.info("DashScope 未配置 API Key"); return null; }
+        if (blank(visionApiKey)) { log.info("千问视觉未配置 API Key"); return null; }
         try {
             String b64 = imageBase64;
             int comma = b64.indexOf(',');
@@ -95,7 +105,7 @@ public class DashScopeClient {
             user.put("content", content);
             messages.add(user);
 
-            JsonNode resp = post(visionModel, messages, null);
+            JsonNode resp = post(visionModel, messages, null, visionEndpoint, visionApiKey);
             return extractContent(resp);
         } catch (Exception e) {
             log.error("DashScope 视觉调用失败: {}", e.getMessage());
@@ -111,17 +121,19 @@ public class DashScopeClient {
      * @param tools    工具定义
      * @return 响应 JSON，非 200 返回 null
      */
-    private JsonNode post(String model, List<Object> messages, List<Map<String, Object>> tools) throws Exception {
+    private JsonNode post(String model, List<Object> messages, List<Map<String, Object>> tools, String endpoint, String key) throws Exception {
         Map<String, Object> body = new HashMap<>();
         body.put("model", model);
         body.put("messages", messages);
         if (tools != null && !tools.isEmpty()) body.put("tools", tools);
         body.put("temperature", 0.3);
+        if (new URL(endpoint).getHost().equals("api.deepseek.com"))
+            body.put("thinking", java.util.Collections.singletonMap("type", "disabled"));
         String json = mapper.writeValueAsString(body);
 
-        HttpsURLConnection c = (HttpsURLConnection) new URL(ENDPOINT).openConnection();
+        HttpsURLConnection c = (HttpsURLConnection) new URL(endpoint).openConnection();
         c.setRequestMethod("POST");
-        c.setRequestProperty("Authorization", "Bearer " + apiKey);
+        c.setRequestProperty("Authorization", "Bearer " + key);
         c.setRequestProperty("Content-Type", "application/json");
         c.setDoOutput(true);
         c.setConnectTimeout(5000);
@@ -130,7 +142,7 @@ public class DashScopeClient {
 
         int code = c.getResponseCode();
         if (code != 200) {
-            log.warn("DashScope HTTP {}: {}", code, read(c.getErrorStream()));
+            log.warn("模型接口 HTTP {}，请检查对应平台的密钥、模型名及额度", code);
             return null;
         }
         return mapper.readTree(read(c.getInputStream()));

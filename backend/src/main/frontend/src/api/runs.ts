@@ -28,10 +28,13 @@ export interface CarePlan {
   evidenceIds: string[];
 }
 export interface AgentRun {
+  mode?: "diagnosis" | "planting";
+  plantingConditions?: PlantingConditions;
+  planting?: PlantingProposal;
   id: string;
   previousRunId?: string;
   question: string;
-  plotId: number;
+  plotId: number | null;
   plotCode: string;
   cropName: string;
   status: string;
@@ -55,11 +58,45 @@ export interface AgentRun {
     dealTime?: string;
   };
 }
+export interface PlantingConditions {
+  region: string;
+  season: string;
+  soil: string;
+  irrigation: string;
+  previousCrop: string;
+  goal: string;
+  area: number;
+}
+export interface PlantingPreview {
+  runId: string;
+  cropId: number;
+  cropName: string;
+  plotId: number | null;
+  saved: boolean;
+}
+export interface CropCandidate {
+  cropId: number;
+  cropName: string;
+  reason: string;
+  conditions: string[];
+  risks: string[];
+  evidenceIds: string[];
+}
+export interface PlantingProposal {
+  revision: number;
+  candidates: CropCandidate[];
+  missingInfo: string[];
+  selectedCropId?: number;
+  savedAt?: number;
+  note?: string;
+}
 const base = "/web/ai/runs";
 export const runs = {
   start: (body: {
     question: string;
-    plotId: number;
+    plotId: number | null;
+    mode?: "planting";
+    plantingConditions?: PlantingConditions;
     imageBase64?: string;
     previousRunId?: string;
   }) => http.post<AgentRun>(base, body),
@@ -68,6 +105,10 @@ export const runs = {
   confirm: (id: string, revision: number, remark: string) =>
     http.post<AgentRun>(`${base}/${id}/confirm`, { revision, remark }),
   cancel: (id: string) => http.post<AgentRun>(`${base}/${id}/cancel`),
+  confirmPlanting: (
+    id: string,
+    body: { revision: number; cropId: number; note: string },
+  ) => http.post<AgentRun>(`${base}/${id}/planting/confirm`, body),
   order: (id: string) => http.post<AgentRun>(`${base}/${id}/order`),
 };
 export const isRunning = (run?: AgentRun | null) =>
@@ -81,4 +122,6 @@ export const statusName = (status: string) =>
     completed: "工单已创建",
     cancelled: "已停止",
     failed: "分析未完成",
+    planting_review: "待确认种植规划",
+    planting_saved: "种植规划已保存",
   })[status] || status;

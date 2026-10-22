@@ -1,0 +1,57 @@
+<view style="display:flex;flex-direction:column;height:100vh;background:#f6f8f5">
+  <view style="background:linear-gradient(135deg,#14532d,#22c55e);padding:20rpx 28rpx;color:#fff;flex-shrink:0;display:flex;justify-content:space-between;align-items:center">
+    <view style="font-size:30rpx;font-weight:700">🤖 农小帮</view>
+    <view style="display:flex;gap:16rpx">
+      <text style="font-size:24rpx;opacity:0.85;padding:6rpx 16rpx;background:rgba(255,255,255,0.2);border-radius:16rpx" bindtap="newChat">＋ 新对话</text>
+      <text style="font-size:24rpx;opacity:0.85;padding:6rpx 16rpx;background:rgba(255,255,255,0.2);border-radius:16rpx" bindtap="toggleHistory">{{showHistory?'关闭':'历史'}}</text>
+    </view>
+  </view>
+
+  <!-- 历史对话列表 -->
+  <view wx:if="{{showHistory}}" style="background:#fff;border-bottom:1rpx solid #eee;max-height:360rpx;overflow-y:auto">
+    <block wx:for="{{convList}}" wx:key="id">
+      <view style="display:flex;align-items:center;justify-content:space-between;padding:18rpx 28rpx;border-bottom:1rpx solid #f5f5f5;{{item.id===curConvId?'background:#dcfce7':''}}" bindtap="switchConv" data-id="{{item.id}}">
+        <view style="flex:1" bindtap="switchConv" data-id="{{item.id}}">
+          <view style="font-size:26rpx;font-weight:{{item.id===curConvId?'700':'400'}}">{{item.title||'新对话'}}</view>
+          <view style="font-size:22rpx;color:#aaa;margin-top:4rpx">{{item.msgs.length}} 条消息 · {{item.time}}</view>
+        </view>
+        <text style="color:#dc2626;font-size:24rpx;padding:8rpx" bindtap="delConv" data-id="{{item.id}}">删除</text>
+      </view>
+    </block>
+    <view wx:if="{{convList.length===0}}" style="text-align:center;color:#bbb;padding:40rpx;font-size:26rpx">暂无历史对话</view>
+  </view>
+
+  <!-- 快捷标签 -->
+  <scroll-view scroll-x style="white-space:nowrap;padding:12rpx 16rpx;flex-shrink:0;background:#fff;border-bottom:1rpx solid #eee">
+    <text style="display:inline-block;padding:6rpx 16rpx;background:#dcfce7;color:#16a34a;border-radius:20rpx;font-size:22rpx;margin-right:10rpx" bindtap="quickAsk" data-q="冬小麦什么时候播种">冬小麦播种</text>
+    <text style="display:inline-block;padding:6rpx 16rpx;background:#dcfce7;color:#16a34a;border-radius:20rpx;font-size:22rpx;margin-right:10rpx" bindtap="quickAsk" data-q="玉米怎么施肥">玉米施肥</text>
+    <text style="display:inline-block;padding:6rpx 16rpx;background:#dcfce7;color:#16a34a;border-radius:20rpx;font-size:22rpx;margin-right:10rpx" bindtap="quickAsk" data-q="蚜虫怎么防治">蚜虫防治</text>
+    <text style="display:inline-block;padding:6rpx 16rpx;background:#dcfce7;color:#16a34a;border-radius:20rpx;font-size:22rpx;margin-right:10rpx" bindtap="quickAsk" data-q="番茄怎么种植">番茄种植</text>
+    <text style="display:inline-block;padding:6rpx 16rpx;background:#dcfce7;color:#16a34a;border-radius:20rpx;font-size:22rpx;margin-right:10rpx" bindtap="quickAsk" data-q="潍坊适合种什么">潍坊种植</text>
+  </scroll-view>
+
+  <!-- 消息区 -->
+  <scroll-view scroll-y style="flex:1;padding:16rpx 20rpx" scroll-into-view="{{lastId}}" enhanced show-scrollbar="{{false}}">
+    <view style="height:10rpx"></view>
+    <block wx:if="{{msgs.length===0}}">
+      <view style="text-align:center;color:#bbb;padding:80rpx 20rpx">
+        <view style="font-size:72rpx;margin-bottom:20rpx">🤖</view>
+        <view style="font-size:28rpx">我是农小帮</view>
+        <view style="font-size:24rpx;margin-top:8rpx">可以回答种植、施肥、病虫害等问题</view>
+      </view>
+    </block>
+    <block wx:for="{{msgs}}" wx:key="id">
+      <view style="display:flex;align-items:flex-start;{{item.role==='user'?'flex-direction:row-reverse':'flex-direction:row'}};gap:12rpx;margin-bottom:20rpx;overflow:visible">
+        <view style="width:60rpx;height:60rpx;line-height:60rpx;border-radius:50%;text-align:center;font-size:28rpx;flex-shrink:0;{{item.role==='user'?'background:#bbf7d0':'background:#dcfce7'}}">{{item.role==='user'?'👤':'🤖'}}</view>
+        <view style="max-width:70%;padding:12rpx 16rpx;border-radius:16rpx;font-size:26rpx;line-height:1.6;word-break:break-all;{{item.role==='user'?'background:#dcfce7;color:#222;border-top-right-radius:4rpx':'background:#fff;color:#333;border:1rpx solid #e8e8e8;border-top-left-radius:4rpx'}}">{{item.text}}</view>
+      </view>
+    </block>
+    <view id="msgEnd" style="height:10rpx"></view>
+  </scroll-view>
+
+  <!-- 输入 -->
+  <view style="padding:12rpx 16rpx;background:#fff;border-top:1rpx solid #eee;display:flex;gap:10rpx;flex-shrink:0">
+    <input style="flex:1;border:1rpx solid #ddd;border-radius:22rpx;padding:12rpx 18rpx;font-size:26rpx;background:#f8f8f8" value="{{input}}" bindinput="onInput" placeholder="输入农业问题..." confirm-type="send" bindconfirm="askAi"/>
+    <button style="background:#22c55e;color:#fff;border:none;border-radius:22rpx;padding:12rpx 22rpx;font-size:24rpx;font-weight:600" bindtap="askAi">发送</button>
+  </view>
+</view>

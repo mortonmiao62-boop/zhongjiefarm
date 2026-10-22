@@ -25,6 +25,18 @@ class AgentLiveSmokeTest {
         DashScopeClient real=new DashScopeClient();
         // Do not use ReflectionTestUtils for the credential: its DEBUG log prints values.
         Field field=DashScopeClient.class.getDeclaredField("apiKey");field.setAccessible(true);field.set(real,key);
+        StandardEnvironment env = new StandardEnvironment();
+        Map<String,Object> properties = new HashMap<>();
+        for (Map.Entry<String,Object> section : ai.entrySet()) {
+            if (section.getValue() instanceof Map)
+                ((Map<String,Object>) section.getValue()).forEach((k,v) -> properties.put("ai."+section.getKey()+"."+k,v));
+        }
+        env.getPropertySources().addLast(new org.springframework.core.env.MapPropertySource("test-config",properties));
+        String[][] bindings = {{"chatEndpoint","ai.chat.endpoint"},{"chatApiKey","ai.chat.api-key"},{"agentModel","ai.chat.model"},
+            {"visionEndpoint","ai.vision.endpoint"},{"visionApiKey","ai.vision.api-key"}};
+        for(String[] binding : bindings) {
+            Field f=DashScopeClient.class.getDeclaredField(binding[0]);f.setAccessible(true);f.set(real,env.getProperty(binding[1]));
+        }
         for(String name:Arrays.asList("chatModel","visionModel")) {
             Field f=DashScopeClient.class.getDeclaredField(name);f.setAccessible(true);
             f.set(real,String.valueOf(dash.getOrDefault(name.equals("chatModel")?"chat-model":"vision-model",name.equals("chatModel")?"qwen-plus":"qwen-vl-plus")));

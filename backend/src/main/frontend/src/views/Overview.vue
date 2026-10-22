@@ -1,13 +1,88 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useRouter } from "vue-router";
+import { computed, ref, watch } from "vue";
+import { useRouter, useRoute } from "vue-router";
 import { useFarmStore } from "../stores/farm";
 import Icon from "../components/Icon.vue";
-import FieldMap from "../components/FieldMap.vue";
+import FarmScene from "../components/FarmScene.vue";
 import EnvironmentChart from "../components/EnvironmentChart.vue";
+import { runs, type PlantingPreview } from "../api/runs";
+import { useUserStore } from "../stores/user";
+import { http } from "../api/client";
+import type { Plot } from "../stores/farm";
 defineEmits<{ (e: "login"): void }>();
 const farm = useFarmStore(),
-  router = useRouter();
+  router = useRouter(),
+  route = useRoute(),
+  user = useUserStore();
+const recommendation = ref<PlantingPreview>(),
+  previewError = ref("");
+let previewVersion = 0;
+watch(
+  [
+    () => route.query.previewRun,
+    () => route.query.crop,
+    () => user.farmer?.farmerId,
+    () => farm.loading,
+    () =>
+      farm.plots
+        .map((p) => `${p.plotId}:${p.plotStatus}:${p.cropId}`)
+        .join("|"),
+  ],
+  async () => {
+    const version = ++previewVersion;
+    recommendation.value = undefined;
+    previewError.value = "";
+    if (route.path !== "/" || typeof route.query.previewRun !== "string")
+      return;
+    if (!user.farmer) {
+      previewError.value = "请先登录原账号，再加载这份推荐的 3D 预览。";
+      return;
+    }
+    if (farm.loading) return;
+    try {
+      const run = await runs.get(route.query.previewRun);
+      if (version !== previewVersion || route.path !== "/") return;
+      if (
+        run.mode !== "planting" ||
+        !["planting_review", "planting_saved"].includes(run.status)
+      )
+        throw new Error("该任务没有可预览的种植建议，请回到助手完成分析。");
+      const crop = run.planting?.candidates.find(
+        (c) => String(c.cropId) === route.query.crop,
+      );
+      if (!crop) throw new Error("这不是该任务推荐的候选作物。");
+      if (
+        run.plotId != null &&
+        !farm.plots.some((p) => p.plotId === run.plotId && p.plotStatus === 0)
+      )
+        throw new Error(
+          "推荐绑定的休耕地当前不可用，或已进入种植状态，请重新分析。",
+        );
+      if (run.plotId != null) {
+        const fresh = await http.get<Plot[]>(
+          `/wxapi/plot/my/${user.farmer!.farmerId}`,
+        );
+        if (version !== previewVersion || route.path !== "/") return;
+        if (!fresh.some((p) => p.plotId === run.plotId && p.plotStatus === 0))
+          throw new Error(
+            "推荐绑定的休耕地当前不可用，或已进入种植状态，请重新分析。",
+          );
+      }
+      recommendation.value = {
+        runId: run.id,
+        cropId: crop.cropId,
+        cropName: crop.cropName,
+        plotId: run.plotId,
+        saved:
+          run.status === "planting_saved" &&
+          run.planting?.selectedCropId === crop.cropId,
+      };
+    } catch (e) {
+      if (version === previewVersion) previewError.value = (e as Error).message;
+    }
+  },
+  { immediate: true },
+);
 const plotWarnings = computed(() =>
   farm.pending.filter((w) => w.plotId === farm.selectedId),
 );
@@ -19,6 +94,15 @@ function ask(text: string) {
 }
 function format(value: number | undefined, digits = 1) {
   return value == null ? "—" : Number(value).toFixed(digits);
+}
+function recommend(virtual: boolean) {
+  router.push({
+    path: "/assistant",
+    query: {
+      mode: "planting",
+      target: virtual ? "virtual" : String(farm.selectedId),
+    },
+  });
 }
 </script>
 <template>
@@ -47,6 +131,9 @@ function format(value: number | undefined, digits = 1) {
     <div v-if="farm.error" class="error-banner" role="alert">
       {{ farm.error }} <button @click="farm.load">重新加载</button>
     </div>
+    <div v-if="previewError" class="error-banner" role="alert">
+      {{ previewError }}
+    </div>
     <section class="overview-grid">
       <div class="field-panel">
         <div class="panel-heading">
@@ -58,13 +145,16 @@ function format(value: number | undefined, digits = 1) {
             >{{ farm.plots.length }} 块地 · {{ farm.area }} 亩</span
           >
         </div>
-        <FieldMap v-if="farm.plots.length" />
-        <div v-else class="quiet-empty">
-          还没有地块。连接地块后，农田状态会显示在这里。
-        </div>
+        <FarmScene
+          :recommendation="recommendation"
+          @recommend="recommend"
+          @analyze="
+            ask('分析这块地的环境变化和未处理预警，给出下一步观察建议。')
+          "
+        />
         <div class="field-legend">
           <span><i class="legend-dot green"></i> 种植地块</span
-          ><span><i class="legend-dot gold"></i> 作物分区</span
+          ><span><i class="legend-dot gold"></i> 待关注预警</span
           ><span class="legend-note">{{
             farm.demo ? "示例农田 · 三种作物" : "当前账号的农田"
           }}</span>
@@ -143,7 +233,10 @@ function format(value: number | undefined, digits = 1) {
             {{ farm.selected?.soilType || "土壤信息待补充" }} <span>/</span>
             {{ farm.selected?.plotStatus === 1 ? "种植中" : "休耕中" }}
           </p>
-          <div class="metrics">
+          <div
+            class="metrics"
+            :key="`${farm.selectedId}-${farm.latest?.simTime}`"
+          >
             <div>
               <span><Icon name="temp" :size="15" />温度</span
               ><b>{{ format(farm.latest?.temperature) }}<small>℃</small></b>
@@ -204,3 +297,76 @@ function format(value: number | undefined, digits = 1) {
     </section>
   </div>
 </template>
+
+<style scoped>
+.overview-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.daily-brief {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr;
+  align-items: center;
+  gap: 18px;
+  padding: 24px;
+  background: linear-gradient(110deg, #edf5ee, #f6f3e2);
+  border-color: #dce7d8;
+  border-radius: 12px;
+}
+.brief-top {
+  grid-column: 1;
+  grid-row: 1;
+}
+.daily-brief h2 {
+  grid-column: 1;
+  grid-row: 2;
+}
+.daily-brief .brief-status {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+.daily-brief .brief-detail {
+  grid-column: 3;
+  grid-row: 1;
+}
+.daily-brief .brief-button {
+  grid-column: 3;
+  grid-row: 2;
+  margin: 0;
+  background: #fffaf0;
+  border-color: #dfd4b6;
+}
+.daily-brief .status-count {
+  color: #c1804c;
+}
+.daily-brief h2 {
+  font-size: 26px;
+  margin: 0;
+}
+.brief-intro,
+.brief-rule,
+.brief-footnote {
+  display: none;
+}
+.daily-brief .brief-status {
+  margin: 0;
+}
+.daily-brief .brief-detail {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .daily-brief {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .daily-brief h2 {
+    font-size: 22px;
+  }
+  .daily-brief .brief-button {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  .daily-brief .brief-detail {
+    display: none;
+  }
+}
+</style>

@@ -3,11 +3,13 @@ import { ref, watch } from "vue";
 import { type AgentRun, isRunning, statusName } from "../api/runs";
 import MessageBubble from "./MessageBubble.vue";
 import Icon from "./Icon.vue";
+import PlantingRecommendations from "./PlantingRecommendations.vue";
 const props = defineProps<{ run: AgentRun; busy: boolean }>();
 const emit = defineEmits<{
   (e: "confirm", remark: string): void;
   (e: "cancel"): void;
   (e: "refresh"): void;
+  (e: "saved", run: AgentRun): void;
 }>();
 const remark = ref("");
 watch(
@@ -30,7 +32,9 @@ function pretty(text: string) {
 <template>
   <article class="run-card">
     <div class="run-heading">
-      <span class="outlined-label">{{ statusName(run.status) }}</span
+      <span class="outlined-label" :data-status="run.status">{{
+        statusName(run.status)
+      }}</span
       ><small>{{ run.plotCode }} · {{ run.cropName }}</small>
     </div>
     <MessageBubble role="user" :content="run.question" />
@@ -67,6 +71,12 @@ function pretty(text: string) {
     </div>
     <p v-if="run.error" class="error-banner" role="alert">{{ run.error }}</p>
     <MessageBubble v-if="run.answer" role="assistant" :content="run.answer" />
+    <PlantingRecommendations
+      v-if="run.mode === 'planting'"
+      :run="run"
+      :busy="busy"
+      @saved="$emit('saved', $event)"
+    />
     <p v-if="run.degraded" class="degraded-note">
       部分步骤未完整完成，请留意工具错误和证据缺失。
     </p>
