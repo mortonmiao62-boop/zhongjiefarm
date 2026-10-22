@@ -1,0 +1,36 @@
+# ===== Java / Maven =====
+backend/target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# ===== IDE =====
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# ===== 上传文件 =====
+backend/uploads/
+
+# ===== 环境变量 / 密钥 =====
+.env
+*.env
+!*.env.example
+application-local.yml
+
+# ===== 前端 Node =====
+node_modules/
+backend/src/main/frontend/dist/
+backend/src/main/frontend/.vite/
+
+# ===== 系统 =====
+.DS_Store
+Thumbs.db
+
+# Local snapshots may contain private configuration
+.backups/
+
+# Private runtime config and mini-program developer settings
+application-private.yml
+project.private.config.json
