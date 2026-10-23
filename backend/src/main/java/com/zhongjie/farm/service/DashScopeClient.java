@@ -18,15 +18,18 @@ import java.util.Map;
 import java.util.Scanner;
 
 /**
- * 阿里云灵积 DashScope（OpenAI 兼容接口）客户端
+ * OpenAI 兼容格式的文本与图片模型客户端（当前使用 DeepSeek）
  * <p>提供大模型对话（含 Function Calling 工具调用）与视觉模型（qwen-vl）两种能力。
- * 与 {@link BailianAiService}（百炼应用级 RAG 问答）并存，各司其职。</p>
+ * 模型推理与百炼知识检索分别配置。</p>
  *
  * @author 茫茫然
  * @date 2026-10-05
  */
 @Service
 public class DashScopeClient {
+    private final ThreadLocal<java.util.function.Consumer<String>> textUpdates = new ThreadLocal<>();
+    public void beginTextUpdates(java.util.function.Consumer<String> listener) { textUpdates.set(listener); }
+    public void endTextUpdates() { textUpdates.remove(); }
 
     /** 日志记录器 */
     private static final Logger log = LoggerFactory.getLogger(DashScopeClient.class);
@@ -81,7 +84,7 @@ public class DashScopeClient {
      * @return 模型回答文本，失败返回 null
      */
     public String vision(String imageBase64, String prompt) {
-        if (blank(visionApiKey)) { log.info("千问视觉未配置 API Key"); return null; }
+        if (blank(visionApiKey)) { log.info("图片模型未配置 API Key"); return null; }
         try {
             String b64 = imageBase64;
             int comma = b64.indexOf(',');
@@ -127,6 +130,8 @@ public class DashScopeClient {
         body.put("messages", messages);
         if (tools != null && !tools.isEmpty()) body.put("tools", tools);
         body.put("temperature", 0.3);
+        boolean streaming = textUpdates.get() != null;
+        if (streaming) body.put("stream", true);
         if (new URL(endpoint).getHost().equals("api.deepseek.com"))
             body.put("thinking", java.util.Collections.singletonMap("type", "disabled"));
         String json = mapper.writeValueAsString(body);
@@ -143,9 +148,58 @@ public class DashScopeClient {
         int code = c.getResponseCode();
         if (code != 200) {
             log.warn("模型接口 HTTP {}，请检查对应平台的密钥、模型名及额度", code);
+            c.disconnect();
             return null;
         }
-        return mapper.readTree(read(c.getInputStream()));
+        try {
+            if (streaming) return readStream(c.getInputStream(), textUpdates.get());
+            return mapper.readTree(read(c.getInputStream()));
+        } finally { c.disconnect(); }
+    }
+
+    /** Assemble real provider SSE deltas, including split function names and JSON arguments. */
+    JsonNode readStream(InputStream input, java.util.function.Consumer<String> listener) throws Exception {
+        StringBuilder content = new StringBuilder();
+        Map<Integer,com.fasterxml.jackson.databind.node.ObjectNode> calls = new java.util.TreeMap<>();
+        boolean finished=false;
+        try (java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while((line=reader.readLine())!=null) {
+                if(!line.startsWith("data:")) continue;
+                String data=line.substring(5).trim(); if(data.isEmpty()) continue;
+                if("[DONE]".equals(data)) break;
+                JsonNode chunk=mapper.readTree(data);
+                if(chunk.has("error")) throw new IllegalStateException("模型流式请求返回错误");
+                JsonNode choice=chunk.path("choices").path(0), delta=choice.path("delta");
+                if(!choice.path("finish_reason").isMissingNode() && !choice.path("finish_reason").isNull()) {
+                    String reason=choice.path("finish_reason").asText();
+                    if(!"stop".equals(reason) && !"tool_calls".equals(reason)) throw new IllegalStateException("模型输出未完整结束，请缩小问题后重试");
+                    finished=true;
+                }
+                if(delta.path("content").isTextual()) {
+                    content.append(delta.path("content").asText());
+                    if(content.length()>16000) throw new IllegalStateException("模型响应过长");
+                    listener.accept(content.toString());
+                }
+                for(JsonNode part:delta.path("tool_calls")) {
+                    int index=part.path("index").asInt(-1);
+                    if(index<0 || index>3) throw new IllegalStateException("模型工具数量超限");
+                    com.fasterxml.jackson.databind.node.ObjectNode call=calls.computeIfAbsent(index,k->{
+                        com.fasterxml.jackson.databind.node.ObjectNode n=mapper.createObjectNode();n.put("id","");n.put("type","function");n.putObject("function").put("name","").put("arguments","");return n;
+                    });
+                    if(part.hasNonNull("id")) call.put("id",call.path("id").asText()+part.path("id").asText());
+                    com.fasterxml.jackson.databind.node.ObjectNode fn=(com.fasterxml.jackson.databind.node.ObjectNode)call.path("function");
+                    for(String key:java.util.Arrays.asList("name","arguments")) if(part.path("function").hasNonNull(key)) {
+                        String value=fn.path(key).asText()+part.path("function").path(key).asText();
+                        if(value.length()>16000) throw new IllegalStateException("模型工具参数过长");fn.put(key,value);
+                    }
+                }
+            }
+        }
+        if(!finished) throw new IllegalStateException("模型连接中断，输出未完成");
+        com.fasterxml.jackson.databind.node.ObjectNode message=mapper.createObjectNode();message.put("role","assistant");message.put("content",content.toString());
+        if(!calls.isEmpty()) {com.fasterxml.jackson.databind.node.ArrayNode array=message.putArray("tool_calls");calls.values().forEach(array::add);}
+        com.fasterxml.jackson.databind.node.ObjectNode result=mapper.createObjectNode();result.putArray("choices").addObject().set("message",message);return result;
     }
 
     /**

@@ -1,0 +1,37 @@
+{
+  "version": 2,
+  "date": "2026-10-23",
+  "buildSuccess": true,
+  "backendTests": {
+    "total": 64,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "browserFixtures": {
+    "agent-v1-results.json": {
+      "checks": 18
+    },
+    "sunny-farm-checks.json": {
+      "checks": 18,
+      "errors": 0
+    },
+    "planting-agent-checks.json": {
+      "checks": 19,
+      "errors": 0
+    },
+    "agent-v2-checks.json": {
+      "checks": 15,
+      "errors": 0
+    }
+  },
+  "evaluationCasesValidated": 40,
+  "agronomyAccuracy": null,
+  "realProviderSmoke": {
+    "passed": true,
+    "modelCalls": 3,
+    "toolCalls": 5,
+    "environment": "Synthetic farm, isolated H2, local knowledge; no business order"
+  },
+  "jarContainsPrivateConfig": false
+}

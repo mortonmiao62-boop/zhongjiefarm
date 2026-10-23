@@ -3,7 +3,10 @@ import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { runs, type AgentRun } from "../api/runs";
 const props = defineProps<{ run: AgentRun; busy?: boolean }>();
-const emit = defineEmits<{ (e: "saved", run: AgentRun): void }>();
+const emit = defineEmits<{
+  (e: "saved", run: AgentRun): void;
+  (e: "cite", id: string): void;
+}>();
 const router = useRouter(),
   selected = ref<number | null>(null),
   note = ref(""),
@@ -91,7 +94,15 @@ function preview(cropId: number) {
           <li v-for="s in c.risks" :key="s">{{ s }}</li>
         </ul>
         <small class="candidate-evidence"
-          >依据：{{ c.evidenceIds.join(" · ") }}</small
+          >依据：<button
+            v-for="id in c.evidenceIds"
+            :key="id"
+            class="text-link"
+            type="button"
+            @click="emit('cite', id)"
+          >
+            {{ id }}
+          </button></small
         >
         <div class="candidate-actions">
           <button

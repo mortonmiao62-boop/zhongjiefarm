@@ -16,6 +16,20 @@ public class AgentRun {
     public Plan plan;
     public ServiceOrder order;
     public String mode = "diagnosis";
+    public List<Retrieval> retrievals = new ArrayList<>();
+    public List<FollowUp> followUps = new ArrayList<>();
+    public Map<String,String> answers = new LinkedHashMap<>();
+    public List<String> changes = new ArrayList<>();
+    public static class Retrieval {
+        public String query, status, method;
+        public long elapsedMs;
+        public int matchCount;
+        public List<String> evidenceIds = new ArrayList<>();
+    }
+    public static class FollowUp {
+        public String id, question, reason, field;
+        public List<String> options = new ArrayList<>();
+    }
     public PlantingConditions plantingConditions;
     public PlantingProposal planting;
     public static class PlantingConditions {
@@ -41,6 +55,8 @@ public class AgentRun {
     }
     public static class Evidence {
         public String id, kind, title, source, url, text, scope;
+        public String documentId, page, retrievalStatus;
+        public Double retrievalScore;
         public long collectedAt = System.currentTimeMillis();
     }
     public static class Plan {

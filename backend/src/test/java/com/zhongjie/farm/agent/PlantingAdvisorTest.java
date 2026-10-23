@@ -45,6 +45,16 @@ class PlantingAdvisorTest {
         verifyNoInteractions(f.plots,f.weather,f.orders,f.orderMapper);assertEquals(2,r.modelCalls);assertTrue(r.steps.stream().anyMatch(s->s.name.equals("draft_planting_candidates")));
         assertTrue(f.store.get(r.id,7L).evidence.stream().anyMatch(e->e.id.equals("CATALOG")));
     }
+    @Test void changingConditionsCreatesRevisionWithoutMutatingSavedRun() throws Exception {
+        AgentRun old=proposal(false);Thread.sleep(30);
+        model(args(5L,Arrays.asList("CONDITIONS","CATALOG")));
+        TomatoAgentService.Request request=request();request.previousRunId=old.id;request.plantingConditions.irrigation="水源仍需确认";
+        AgentRun updated=done(request);
+        assertEquals("planting_review",updated.status,updated.error);
+        assertTrue(updated.changes.stream().anyMatch(c->c.contains("水源")));
+        assertTrue(updated.changes.stream().anyMatch(c->c.contains("番茄 → 小麦")));
+        assertEquals("番茄",f.store.get(old.id,7L).planting.candidates.get(0).cropName);
+    }
     @Test void ownershipAndIdleStatusAreCheckedBeforeModel() {
         TomatoAgentService.Request r=request();r.plotId=1L;assertThrows(BizException.class,()->f.agent.start(8L,r));
         f.plots.fetchById(1L).setPlotStatus(1);assertThrows(BizException.class,()->f.agent.start(7L,r));verifyNoInteractions(f.model);

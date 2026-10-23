@@ -34,3 +34,7 @@ Thumbs.db
 # Private runtime config and mini-program developer settings
 application-private.yml
 project.private.config.json
+
+# Evaluation script bytecode
+__pycache__/
+*.pyc

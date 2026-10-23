@@ -33,6 +33,10 @@ npm run dev -- --host 127.0.0.1
 
 后端可选读取工作目录中的 application-private.yml；此文件只用于本机，已被 Git 忽略。公开源码不包含真实 API 密钥。百炼与 DeepSeek 的密钥来自不同平台，不能互换。
 
+## 第二版交互
+
+结构化追问与关联修订、3D 候选方案比较、引用原文定位、检索记录、真实模型 SSE 与轮询降级。参见 [第二版使用说明](backend/doc/Agent第二版使用说明.md)。40 个评测案例与运行脚本位于 backend/doc/evaluation/ 和 backend/scripts/；农技结论需人工复核。
+
 ## 检查与打包
 
 ```sh

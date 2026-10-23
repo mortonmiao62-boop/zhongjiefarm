@@ -13,6 +13,7 @@ import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
 import {
   runs,
+  observeRun,
   isRunning,
   statusName,
   type AgentRun,
@@ -54,6 +55,36 @@ const planningSteps = [
 let version = 0,
   timer: ReturnType<typeof setTimeout> | undefined,
   visible = true;
+let closeStream: (() => void) | undefined;
+let streamFailedFor = "";
+function disconnectStream() {
+  closeStream?.();
+  closeStream = undefined;
+}
+watch(
+  () => [current.value?.id, isRunning(current.value)] as const,
+  ([id, running]) => {
+    disconnectStream();
+    if (!id || !running || !visible || streamFailedFor === id) return;
+    stop();
+    closeStream = observeRun(
+      id,
+      (r) => {
+        if (current.value?.id !== id || !visible) return;
+        current.value = r;
+        if (!isRunning(r)) {
+          stopping.value = false;
+          void loadHistory();
+        }
+      },
+      () => {
+        disconnectStream();
+        streamFailedFor = id;
+        if (current.value?.id === id) schedule();
+      },
+    );
+  },
+);
 function stop() {
   if (timer) clearTimeout(timer);
   timer = undefined;
@@ -71,7 +102,8 @@ async function loadHistory() {
 }
 function schedule() {
   stop();
-  if (visible && isRunning(current.value)) timer = setTimeout(poll, 1200);
+  if (visible && !closeStream && isRunning(current.value))
+    timer = setTimeout(poll, 1200);
 }
 async function poll() {
   if (!current.value) return;
@@ -97,7 +129,7 @@ function restore(r: AgentRun) {
   target.value = r.plotId == null ? "virtual" : String(r.plotId);
   if (r.plantingConditions) Object.assign(conditions, r.plantingConditions);
   question.value = r.question;
-  editing.value = false;
+  editing.value = route.query.edit === "1";
   stopping.value = false;
   schedule();
 }
@@ -200,7 +232,7 @@ function targetChanged() {
 watch([target, () => idlePlots.value.map((p) => p.plotId).join("|")], () => {
   if (!current.value) targetChanged();
 });
-async function start() {
+async function start(answers?: Record<string, string>) {
   if (working.value) return;
   if (!user.farmer) {
     emit("login");
@@ -224,6 +256,7 @@ async function start() {
       plotId,
       plantingConditions: { ...conditions },
       previousRunId,
+      answers,
     });
     if (v !== version) return;
     current.value = r;
@@ -259,6 +292,12 @@ async function cancel() {
     if (v === version) busy.value = false;
   }
 }
+function answerQuestions(answers: Record<string, string>) {
+  if (working.value || !current.value) return;
+  for (const q of current.value.followUps || [])
+    if (q.field && answers[q.id]) conditions[q.field] = answers[q.id];
+  void start(answers);
+}
 function saved(r: AgentRun) {
   current.value = r;
   void loadHistory();
@@ -277,18 +316,28 @@ function reset() {
   });
   void loadHistory();
 }
+watch(
+  () => route.query.edit,
+  (value) => {
+    if (value === "1" && !working.value) editing.value = true;
+  },
+);
 onActivated(() => {
+  if (route.query.edit === "1" && !isRunning(current.value))
+    editing.value = true;
   visible = true;
   schedule();
   void loadHistory();
   if (user.farmer) void farm.load();
 });
 onDeactivated(() => {
+  disconnectStream();
   visible = false;
   stop();
 });
 onBeforeUnmount(() => {
   ++version;
+  disconnectStream();
   visible = false;
   stop();
 });
@@ -308,7 +357,7 @@ onBeforeUnmount(() => {
     </section>
     <div class="agent-layout agent-v1 planting-layout">
       <div class="conversation">
-        <form v-if="editing" class="planting-form" @submit.prevent="start">
+        <form v-if="editing" class="planting-form" @submit.prevent="start()">
           <span class="eyebrow">01 / TELL US ABOUT THE LAND</span>
           <h2>先了解土地，再比较作物。</h2>
           <p>填写已知条件。未知信息可以写“未知”，助手会说明还需核实的内容。</p>
@@ -385,6 +434,7 @@ onBeforeUnmount(() => {
             :busy="busy || stopping"
             @saved="saved"
             @cancel="cancel"
+            @answer="answerQuestions"
           />
           <div v-if="!isRunning(current)" class="planning-refine">
             <button class="button secondary" @click="editing = !editing">

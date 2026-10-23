@@ -5,7 +5,8 @@ import { useFarmStore } from "../stores/farm";
 import Icon from "../components/Icon.vue";
 import FarmScene from "../components/FarmScene.vue";
 import EnvironmentChart from "../components/EnvironmentChart.vue";
-import { runs, type PlantingPreview } from "../api/runs";
+import PlantingComparison from "../components/PlantingComparison.vue";
+import { runs, type AgentRun, type PlantingPreview } from "../api/runs";
 import { useUserStore } from "../stores/user";
 import { http } from "../api/client";
 import type { Plot } from "../stores/farm";
@@ -14,6 +15,7 @@ const farm = useFarmStore(),
   router = useRouter(),
   route = useRoute(),
   user = useUserStore();
+const comparisonRun = ref<AgentRun>();
 const recommendation = ref<PlantingPreview>(),
   previewError = ref("");
 let previewVersion = 0;
@@ -31,6 +33,7 @@ watch(
   async () => {
     const version = ++previewVersion;
     recommendation.value = undefined;
+    comparisonRun.value = undefined;
     previewError.value = "";
     if (route.path !== "/" || typeof route.query.previewRun !== "string")
       return;
@@ -68,6 +71,7 @@ watch(
             "推荐绑定的休耕地当前不可用，或已进入种植状态，请重新分析。",
           );
       }
+      comparisonRun.value = run;
       recommendation.value = {
         runId: run.id,
         cropId: crop.cropId,
@@ -145,6 +149,17 @@ function recommend(virtual: boolean) {
             >{{ farm.plots.length }} 块地 · {{ farm.area }} 亩</span
           >
         </div>
+        <PlantingComparison
+          v-if="comparisonRun && recommendation"
+          :run="comparisonRun"
+          :crop-id="recommendation.cropId"
+          @select="
+            router.replace({
+              path: '/',
+              query: { previewRun: comparisonRun.id, crop: String($event) },
+            })
+          "
+        />
         <FarmScene
           :recommendation="recommendation"
           @recommend="recommend"

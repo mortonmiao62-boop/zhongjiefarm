@@ -11,7 +11,8 @@
     "test:farm": "node scripts/verify-sunny-farm.cjs",
     "test:planting": "node scripts/verify-planting.cjs",
     "format": "prettier --write src vite.config.ts scripts/verify-ui.cjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:v2": "node scripts/verify-agent-v2.cjs"
   },
   "dependencies": {
     "dompurify": "^3.4.17",

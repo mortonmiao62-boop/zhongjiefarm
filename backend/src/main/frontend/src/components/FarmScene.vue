@@ -301,7 +301,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </div>
-    <div v-if="vacant" class="scene-selection vacant-selection">
+    <div v-if="vacant && !recommendation" class="scene-selection vacant-selection">
       <div>
         <span class="selection-eyebrow">PLAN SOMETHING NEW</span>
         <h3>给下一季，留一点想象。</h3>
@@ -326,7 +326,7 @@ onBeforeUnmount(() => {
         让助手推荐作物 ↗
       </button>
     </div>
-    <div v-else-if="farm.selected" class="scene-selection">
+    <div v-else-if="!vacant && farm.selected" class="scene-selection">
       <div>
         <span class="selection-eyebrow"
           >FIELD IN FOCUS /

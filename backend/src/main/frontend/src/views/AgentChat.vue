@@ -8,7 +8,13 @@ import {
   watch,
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { runs, isRunning, statusName, type AgentRun } from "../api/runs";
+import {
+  runs,
+  observeRun,
+  isRunning,
+  statusName,
+  type AgentRun,
+} from "../api/runs";
 import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
 import { useAgentDraft } from "../stores/agentDraft";
@@ -38,6 +44,36 @@ const context = computed(() =>
     ? `${farm.selected.plotCode} · ${farm.cropName(farm.selected.cropId)}`
     : "请先选择地块",
 );
+let closeStream: (() => void) | undefined;
+let streamFailedFor = "";
+function disconnectStream() {
+  closeStream?.();
+  closeStream = undefined;
+}
+watch(
+  () => [current.value?.id, isRunning(current.value)] as const,
+  ([id, running]) => {
+    disconnectStream();
+    if (!id || !running || !visible || streamFailedFor === id) return;
+    stopPolling();
+    closeStream = observeRun(
+      id,
+      (r) => {
+        if (current.value?.id !== id || !visible) return;
+        current.value = r;
+        if (!isRunning(r)) {
+          cancelRequested.value = false;
+          void loadHistory();
+        }
+      },
+      () => {
+        disconnectStream();
+        streamFailedFor = id;
+        if (current.value?.id === id) schedule();
+      },
+    );
+  },
+);
 function stopPolling() {
   if (timer) clearTimeout(timer);
   timer = undefined;
@@ -54,7 +90,8 @@ async function loadHistory() {
 }
 function schedule() {
   stopPolling();
-  if (visible && isRunning(current.value)) timer = setTimeout(poll, 1200);
+  if (visible && !closeStream && isRunning(current.value))
+    timer = setTimeout(poll, 1200);
 }
 async function poll() {
   if (!current.value) return;
@@ -115,10 +152,12 @@ onActivated(() => {
   void loadHistory();
 });
 onDeactivated(() => {
+  disconnectStream();
   visible = false;
   stopPolling();
 });
 onBeforeUnmount(() => {
+  disconnectStream();
   visible = false;
   version++;
   stopPolling();
@@ -159,7 +198,7 @@ async function selectRun(r: AgentRun) {
     if (v === version) busy.value = false;
   }
 }
-async function send() {
+async function send(answers?: Record<string, string>) {
   if (!input.value.trim() || working.value) return;
   if (!user.farmer) {
     emit("login");
@@ -179,6 +218,7 @@ async function send() {
       plotId: farm.selected.plotId,
       imageBase64: draft.image || undefined,
       previousRunId: current.value?.id,
+      answers,
     });
     if (v !== version) return;
     current.value = r;
@@ -216,6 +256,11 @@ async function action(kind: "confirm" | "cancel" | "refresh", remark = "") {
   } finally {
     if (v === version) busy.value = false;
   }
+}
+function answerQuestions(answers: Record<string, string>) {
+  if (working.value || !current.value) return;
+  input.value = "补充现场情况，请结合上一轮问题重新判断。";
+  void send(answers);
 }
 function enter(e: KeyboardEvent) {
   if (!e.shiftKey && !e.isComposing) {
@@ -282,6 +327,7 @@ function enter(e: KeyboardEvent) {
             @confirm="action('confirm', $event)"
             @cancel="action('cancel')"
             @refresh="action('refresh')"
+            @answer="answerQuestions"
             @saved="
               current = $event;
               loadHistory();
@@ -314,7 +360,7 @@ function enter(e: KeyboardEvent) {
               </button>
             </div>
           </div>
-          <form class="composer" @submit.prevent="send">
+          <form class="composer" @submit.prevent="send()">
             <div class="composer-context">
               <Icon name="pin" :size="14" /><span>{{ context }}</span
               ><span v-if="current" class="small-label">继续当前地块对话</span>

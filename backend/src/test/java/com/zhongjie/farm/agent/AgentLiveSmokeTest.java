@@ -12,7 +12,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-/** Opt-in real Qwen call with synthetic farm data and isolated H2. Never creates a business order. */
+/** Opt-in real provider call with synthetic farm data and isolated H2. Never creates a business order. */
 @EnabledIfEnvironmentVariable(named="AGENT_LIVE_SMOKE", matches="true")
 class AgentLiveSmokeTest {
     @Test @SuppressWarnings("unchecked") void realModelCanUseToolsAndDraftWithoutExecuting() throws Exception {
@@ -20,20 +20,26 @@ class AgentLiveSmokeTest {
         try (InputStream in=Files.newInputStream(Paths.get("src/main/resources/application.yml"))) { config=new Yaml().load(in); }
         Map<String,Object> ai=(Map<String,Object>)config.get("ai");
         Map<String,Object> dash=(Map<String,Object>)ai.get("dashscope");
-        String key=new StandardEnvironment().resolvePlaceholders(String.valueOf(dash.get("api-key")));
-        assertTrue(key != null && !key.isEmpty() && !key.startsWith("YOUR") && !key.contains("${"), "Configure DashScope before running live smoke");
         DashScopeClient real=new DashScopeClient();
-        // Do not use ReflectionTestUtils for the credential: its DEBUG log prints values.
-        Field field=DashScopeClient.class.getDeclaredField("apiKey");field.setAccessible(true);field.set(real,key);
+        // Never pass credentials to ReflectionTestUtils: DEBUG logs print values.
         StandardEnvironment env = new StandardEnvironment();
         Map<String,Object> properties = new HashMap<>();
         for (Map.Entry<String,Object> section : ai.entrySet()) {
             if (section.getValue() instanceof Map)
                 ((Map<String,Object>) section.getValue()).forEach((k,v) -> properties.put("ai."+section.getKey()+"."+k,v));
         }
+        Path local=Paths.get("application-private.yml");
+        if(Files.exists(local)) {
+            Map<String,Object> overrides;
+            try(InputStream in=Files.newInputStream(local)){overrides=new Yaml().load(in);}
+            Map<String,Object> localAi=(Map<String,Object>)overrides.get("ai");
+            for(Map.Entry<String,Object> section:localAi.entrySet()) if(section.getValue() instanceof Map)
+                ((Map<String,Object>)section.getValue()).forEach((k,v)->properties.put("ai."+section.getKey()+"."+k,v));
+        }
         env.getPropertySources().addLast(new org.springframework.core.env.MapPropertySource("test-config",properties));
+        assertTrue(env.getProperty("ai.chat.api-key")!=null && !env.getProperty("ai.chat.api-key").isEmpty(),"Configure text model before live smoke");
         String[][] bindings = {{"chatEndpoint","ai.chat.endpoint"},{"chatApiKey","ai.chat.api-key"},{"agentModel","ai.chat.model"},
-            {"visionEndpoint","ai.vision.endpoint"},{"visionApiKey","ai.vision.api-key"}};
+            {"visionEndpoint","ai.vision.endpoint"},{"visionApiKey","ai.vision.api-key"},{"visionModel","ai.vision.model"}};
         for(String[] binding : bindings) {
             Field f=DashScopeClient.class.getDeclaredField(binding[0]);f.setAccessible(true);f.set(real,env.getProperty(binding[1]));
         }
@@ -45,7 +51,7 @@ class AgentLiveSmokeTest {
         try {
             fixture.set(fixture.agent,"model",real);
             TomatoAgentService.Request request=fixture.request();
-            request.question="这是软件测试的虚拟番茄地块，不是真实农业诊断。下部叶片发黄，没有土壤水分数据，请先查询环境和近期工单，检索黄叶资料，并起草仅含观察记录的人工巡查方案，不执行任何操作。";
+            request.question="这是软件测试的虚拟番茄地块，不是真实农业诊断。下部叶片发黄，没有土壤水分数据，请先查询环境和近期工单，检索黄叶资料，并起草仅含观察记录的人工巡查方案；本轮只安排观察任务，无需追问后才能起草，不执行任何操作。";
             AgentRun run=fixture.agent.start(7L,request);
             long until=System.currentTimeMillis()+210000;
             do { Thread.sleep(250); run=fixture.agent.get(run.id,7L); } while(Arrays.asList("queued","running").contains(run.status) && System.currentTimeMillis()<until);

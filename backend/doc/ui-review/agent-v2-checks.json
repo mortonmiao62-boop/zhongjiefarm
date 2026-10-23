@@ -1,0 +1,21 @@
+{
+  "fixtureOnly": true,
+  "checks": [
+    "Structured missing-information card is shown",
+    "Follow-up cannot submit empty answers",
+    "SSE interruption falls back to task polling",
+    "Quick option is editable",
+    "Answers create a new linked run and update matching condition",
+    "Previous record is preserved",
+    "Revision changes are explicit",
+    "Answer citation opens exact source",
+    "Comparison shows same task conditions",
+    "Switching candidate updates validated 3D preview on same task",
+    "Existing planted field remains unchanged",
+    "Comparison does not save or execute anything",
+    "Comparison remains within mobile viewport",
+    "Refine entry reopens bound conditions",
+    "No runtime errors"
+  ],
+  "errors": []
+}

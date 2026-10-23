@@ -8,6 +8,10 @@ export interface Evidence {
   text: string;
   scope: string;
   collectedAt: number;
+  documentId?: string;
+  page?: string;
+  retrievalScore?: number;
+  retrievalStatus?: string;
 }
 export interface RunStep {
   name: string;
@@ -28,6 +32,17 @@ export interface CarePlan {
   evidenceIds: string[];
 }
 export interface AgentRun {
+  retrievals?: {
+    query: string;
+    status: string;
+    method: string;
+    elapsedMs: number;
+    matchCount: number;
+    evidenceIds: string[];
+  }[];
+  followUps?: FollowUp[];
+  answers?: Record<string, string>;
+  changes?: string[];
   mode?: "diagnosis" | "planting";
   plantingConditions?: PlantingConditions;
   planting?: PlantingProposal;
@@ -57,6 +72,13 @@ export interface AgentRun {
     dealRemark?: string;
     dealTime?: string;
   };
+}
+export interface FollowUp {
+  id: string;
+  question: string;
+  reason: string;
+  field?: keyof Omit<PlantingConditions, "area"> | "";
+  options: string[];
 }
 export interface PlantingConditions {
   region: string;
@@ -99,6 +121,7 @@ export const runs = {
     plantingConditions?: PlantingConditions;
     imageBase64?: string;
     previousRunId?: string;
+    answers?: Record<string, string>;
   }) => http.post<AgentRun>(base, body),
   get: (id: string) => http.get<AgentRun>(`${base}/${id}`),
   list: () => http.get<AgentRun[]>(base),
@@ -125,3 +148,28 @@ export const statusName = (status: string) =>
     planting_review: "待确认种植规划",
     planting_saved: "种植规划已保存",
   })[status] || status;
+
+/** Real server snapshots containing provider text deltas; fall back to polling on unsupported connections. */
+export function observeRun(
+  id: string,
+  update: (run: AgentRun) => void,
+  fallback: () => void,
+) {
+  const source = new EventSource(`${base}/${encodeURIComponent(id)}/events`);
+  source.addEventListener("snapshot", (event) => {
+    try {
+      const run = JSON.parse((event as MessageEvent).data) as AgentRun;
+      if (run.id !== id) throw new Error("wrong task");
+      update(run);
+      if (!isRunning(run)) source.close();
+    } catch {
+      source.close();
+      fallback();
+    }
+  });
+  source.onerror = () => {
+    source.close();
+    fallback();
+  };
+  return () => source.close();
+}
