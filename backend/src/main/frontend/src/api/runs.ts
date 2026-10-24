@@ -42,6 +42,8 @@ export interface CarePlan {
   evidenceIds: string[];
 }
 export interface AgentRun {
+  photosComparable?: boolean;
+  photoComparisonNote?: string;
   photoQuality?: { status: string; observation: string; retake: string[] };
   adviceBasis?: {
     items: {
@@ -119,6 +121,7 @@ export interface PhotoInput {
   capturedAt: number;
 }
 export interface InspectionPhoto {
+  quality?: { status: string; observation: string; retake: string[] };
   id: string;
   angle: string;
   capturedAt: number;
@@ -131,6 +134,14 @@ export interface InspectionFeedback extends Omit<ObservationInput, "checks"> {
   priorHypotheses: string[];
 }
 export interface ReviewAssessment {
+  actionReviews?: {
+    previousAction: string;
+    observation: string;
+    decision: string;
+    nextAction: string;
+    reason: string;
+    evidenceIds: string[];
+  }[];
   changes?: string[];
   whenToReview?: string;
   facts: string[];

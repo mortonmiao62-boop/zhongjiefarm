@@ -1,4 +1,5 @@
 package com.zhongjie.farm.agent;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhongjie.farm.common.BizException;
@@ -50,6 +51,7 @@ class TomatoAgentServiceTest {
         jdbc.execute("CREATE TABLE test_orders (id BIGINT AUTO_INCREMENT PRIMARY KEY, farmer_id BIGINT, plot_id BIGINT, remark VARCHAR(200))");
         store = new AgentRunStore(); set(store,"jdbc",jdbc); set(store,"transactions",new TransactionTemplate(new DataSourceTransactionManager(ds)));
         agent = new TomatoAgentService(); set(agent,"store",store);
+        set(agent,"fieldConditions",new FieldConditions());
         TomatoKnowledge knowledge = new TomatoKnowledge(); knowledge.load(); set(agent,"knowledge",knowledge);
         model=mock(DashScopeClient.class); set(agent,"model",model);
         plots=mock(LandPlotService.class); set(agent,"plots",plots);
@@ -146,6 +148,15 @@ class TomatoAgentServiceTest {
         AgentRun r=await(agent.start(7L,request()).id);
         String text=r.evidence.stream().filter(e->e.id.equals("ENV")).findFirst().get().text;
         assertEquals(1,json.readTree(text).path("sampleCount").asInt());assertEquals(23,json.readTree(text).path("temperatureMax").asInt());assertTrue(text.contains("非") || text.contains("模拟"));
+    }
+    @Test void savedFieldConditionsBecomeContextInsteadOfRepeatedMissingQuestions() throws Exception {
+        GrowthRecord record=new GrowthRecord();record.setRecordId(1L);record.setCropId(4L);record.setStage(FieldConditions.RECORD_STAGE);record.setOperator("农户自报#7");
+        record.setDescription("{\"cropId\":4,\"region\":\"山东泰安\",\"growingMethod\":\"露地\",\"growthStage\":\"开花期\",\"waterSource\":\"滴灌\"}");
+        GrowthRecordService growth=mock(GrowthRecordService.class);when(growth.byPlot(1L)).thenReturn(Collections.singletonList(record));set(agent,"growth",growth);
+        when(model.chat(anyList(),anyList())).thenReturn(json.readTree(response("请结合已有记录核实现场情况")));
+        AgentRun run=await(agent.start(7L,request()).id);String field=run.evidence.stream().filter(e->"FIELD".equals(e.id)).findFirst().get().text;
+        JsonNode context=json.readTree(field);assertEquals("开花期",context.path("fieldConditions").path("growthStage").asText());
+        assertEquals(1,context.path("missing").size());assertTrue(context.path("missing").get(0).asText().contains("土壤含水量"));
     }
     @Test void rejectsForgedToolParametersAndInvalidImages() throws Exception {
         assertThrows(BizException.class,()->TomatoAgentService.fields(json.readTree("{\"farmerId\":8}")));

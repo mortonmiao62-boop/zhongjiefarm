@@ -76,7 +76,9 @@ class AgentLiveSmokeTest {
             AgentRun run=fixture.f.agent.start(7L,request);long until=System.currentTimeMillis()+210000;
             do{Thread.sleep(250);run=fixture.f.agent.get(run.id,7L);}while(Arrays.asList("queued","running").contains(run.status)&&System.currentTimeMillis()<until);
             assertEquals("review_ready",run.status,"Review failed: "+run.error);assertNotNull(run.review);assertEquals(1,run.review.hypotheses.size());
-            assertNotEquals("confirmed",run.review.hypotheses.get(0).status);assertTrue(run.evidence.stream().anyMatch(e->"PHOTO".equals(e.id)));
+            assertNotEquals("confirmed",run.review.hypotheses.get(0).status);assertTrue(run.evidence.stream().anyMatch(e->"PHOTOQUALITY".equals(e.id)));
+            assertTrue(run.feedback.photos.stream().allMatch(p->p.quality!=null));
+            if(run.feedback.photos.stream().noneMatch(p->"usable".equals(p.quality.status)))assertTrue(run.evidence.stream().noneMatch(e->"PHOTO".equals(e.id)));
             assertEquals(0,fixture.f.jdbc.queryForObject("SELECT COUNT(*) FROM test_orders",Integer.class));
             assertEquals("awaiting_confirmation",fixture.f.store.get(fixture.source.id,7L).status);
             System.out.println("LIVE_REVIEW_OK status="+run.status+" modelCalls="+run.modelCalls+" toolCalls="+run.toolCalls+" photos="+run.feedback.photos.size());

@@ -21,6 +21,33 @@ class InspectionReviewTest {
         assertEquals("review_ready", run.status, run.error);
         verifyNoInteractions(f.orders, f.orderMapper);
     }
+    @Test void unusableRetakesCannotReachJointImageAnalysis() throws Exception {
+        model();when(f.model.vision(anyString(),anyString())).thenReturn("{\"status\":\"blurred\",\"observation\":\"无法看清叶片\",\"retake\":[\"对焦后补拍\"]}");
+        TomatoAgentService.Request request=request();request.photos.add(photo());AgentRun run=done(request);
+        assertEquals("review_ready",run.status,run.error);assertFalse(run.photosComparable);assertEquals("blurred",run.feedback.photos.get(0).quality.status);
+        verify(f.model,never()).visionImages(anyList(),anyString());assertTrue(run.evidence.stream().noneMatch(e->"PHOTO".equals(e.id)));
+    }
+    @Test void mixedRetakesOnlyForwardTheUsablePhoto() throws Exception {
+        model();when(f.model.vision(anyString(),anyString())).thenReturn("{\"status\":\"dark\",\"observation\":\"过暗\",\"retake\":[\"补光后拍摄\"]}","{\"status\":\"usable\",\"observation\":\"可看清局部\",\"retake\":[]}");
+        TomatoAgentService.Request request=request();request.photos.add(photo());request.photos.add(photo());AgentRun run=done(request);
+        assertEquals("review_ready",run.status,run.error);assertEquals("dark",run.feedback.photos.get(0).quality.status);assertEquals("usable",run.feedback.photos.get(1).quality.status);
+        verify(f.model).visionImages(argThat(images->images.size()==1),anyString());assertFalse(run.photosComparable);
+    }
+    @Test void repeatedReviewUsesTheLatestAdviceInsteadOfOriginalChecklist() throws Exception {
+        model();AgentRun previous=done(request());
+        TomatoAgentService.Request request=request();request.previousRunId=previous.id;
+        AgentRun.InspectionFeedback feedback=InspectionReview.validate(previous,request.observation,Collections.emptyList());
+        assertEquals(previous.review.nextActions.get(0),feedback.checks.get(0).action);
+    }
+    @Test void uncheckedStepsCannotBePresentedAsVerifiedAdviceAndOriginalTextIsCanonical() throws Exception {
+        AgentRun run=new AgentRun();run.mode="review";run.feedback=InspectionReview.validate(source,request().observation,Collections.emptyList());run.feedback.checks.get(0).result="未检查";run.feedback.checks.get(0).note="";
+        for(String id:Arrays.asList("OBSERVATION","HISTORY")){AgentRun.Evidence e=new AgentRun.Evidence();e.id=id;run.evidence.add(e);}
+        com.fasterxml.jackson.databind.node.ObjectNode args=(com.fasterxml.jackson.databind.node.ObjectNode)f.json.readTree(assessment("uncertain"));
+        args.set("actionReviews",f.json.valueToTree(Collections.singletonList(map("index",0,"decision","keep","nextAction","继续查看根区","reason","尚需核实","evidenceIds",Collections.singletonList("OBSERVATION")))));
+        assertThrows(BizException.class,()->InspectionReview.assess(run,args));assertNull(run.review);
+        ((com.fasterxml.jackson.databind.node.ObjectNode)args.path("actionReviews").get(0)).put("decision","verify");
+        InspectionReview.assess(run,args);assertEquals(source.plan.actions.get(0),run.review.actionReviews.get(0).previousAction);assertEquals("未检查",run.review.actionReviews.get(0).observation);
+    }
     @TempDir Path directory;
     TomatoAgentServiceTest f;InspectionPhotoStore photos;AgentRun source;
     @BeforeEach void setup() throws Exception {
@@ -41,6 +68,7 @@ class InspectionReviewTest {
         return f.json.writeValueAsString(map("facts",Collections.singletonList("用户报告根区有积水，尚未现场复验"),"hypotheses",Collections.singletonList(map("index",0,"status",status,"reason","新增自报线索，仍不足以确诊","evidenceIds",Collections.singletonList("OBSERVATION"))),"missingInfo",Collections.singletonList("根区水分未测量"),"nextActions",Collections.singletonList("继续记录根区情况和叶片变化"),"escalation",Collections.singletonList("若持续加重，请当地农技人员核实"),"evidenceIds",Arrays.asList("OBSERVATION","HISTORY")));
     }
     void model() throws Exception {
+        when(f.model.vision(anyString(),anyString())).thenReturn("{\"status\":\"usable\",\"observation\":\"局部清楚，不能确诊\",\"retake\":[]}");
         when(f.model.visionImages(anyList(),anyString())).thenReturn("测试图片只提供可见线索，不足以确诊");
         when(f.model.chat(anyList(),anyList())).thenReturn(f.json.readTree(f.tool("draft_review_assessment",assessment("uncertain"))),f.json.readTree(f.response("用户报告积水[OBSERVATION]，原假设仍不确定。")));
     }

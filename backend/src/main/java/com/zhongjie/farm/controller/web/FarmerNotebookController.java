@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import com.zhongjie.farm.agent.AgentRun;
 import com.zhongjie.farm.agent.AgentRunStore;
+import com.zhongjie.farm.agent.FieldConditions;
 
 /** Farmer-entered context; never accepts ownership or operator identity from the client. */
 @RestController
@@ -18,6 +19,17 @@ public class FarmerNotebookController {
     @Resource private LandPlotService plots;
     @Resource private GrowthRecordService growth;
     @Resource private AgentRunStore runs;
+    @Resource private FieldConditions conditions;
+    @FarmerOnly @GetMapping("/{id}/conditions")
+    public FarmResponse<FieldConditions.Snapshot> conditions(@PathVariable Long id,HttpSession session) {
+        Long fid=Auths.requireFarmerId(session);LandPlot plot=own(id,fid);
+        return FarmResponse.ok(conditions.read(id,fid,plot.getCropId()));
+    }
+    @FarmerOnly @PostMapping("/{id}/conditions")
+    public FarmResponse<FieldConditions.Snapshot> saveConditions(@PathVariable Long id,@RequestBody FieldConditions.Input input,HttpSession session) {
+        Long fid=Auths.requireFarmerId(session);LandPlot plot=own(id,fid);
+        return FarmResponse.ok(conditions.save(id,fid,plot.getCropId(),input));
+    }
     public static class FieldInput {
         public String name, soil;
         public BigDecimal area;
@@ -37,14 +49,17 @@ public class FarmerNotebookController {
         return FarmResponse.ok(plots.saveLandPlot(plot));
     }
     @FarmerOnly @PostMapping("/{id}")
+    @org.springframework.transaction.annotation.Transactional
     public FarmResponse<Void> update(@PathVariable Long id, @RequestBody FieldInput input, HttpSession session) {
         LandPlot plot = own(id, Auths.requireFarmerId(session));
         if (input == null || input.area == null) throw BizException.wrongParam("请填写面积");
-        if (!java.util.Objects.equals(plot.getCropId(), input.cropId) && !input.confirmCropChange)
+        boolean cropChanged=!java.util.Objects.equals(plot.getCropId(), input.cropId);
+        if (cropChanged && !input.confirmCropChange)
             throw new BizException(409, "修改作物会影响后续分析，请明确确认作物变更");
         plot.setPlotCode(text(input.name,40,"地块名称")); plot.setSoilType(text(input.soil,40,"土壤类型"));
         plot.setPlotArea(input.area); plot.setCropId(input.cropId); plot.setPlotStatus(input.cropId == null ? 0 : 1);
         plots.modifyLandPlot(plot);
+        if(cropChanged)conditions.resetForCropChange(id,Auths.requireFarmerId(session),input.cropId);
         return FarmResponse.okMsg("地块信息已更新，旧任务保留原分析", null);
     }
     @FarmerOnly @PostMapping("/{id}/records/{recordId}/correction")
@@ -67,6 +82,7 @@ public class FarmerNotebookController {
         Long fid = Auths.requireFarmerId(session);
         LandPlot plot = own(id, fid);
         if (input == null) throw BizException.wrongParam("请填写农事记录");
+        if(FieldConditions.RECORD_STAGE.equals(input.stage==null?null:input.stage.trim()))throw BizException.wrongParam("田块条件请通过专用入口更新");
         String description=text(input.description, 1000, "实际发生的情况");
         if(input.sourceRunId!=null) {
             AgentRun source=runs.get(input.sourceRunId,fid);

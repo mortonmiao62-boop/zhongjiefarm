@@ -4,6 +4,7 @@ import com.zhongjie.farm.common.BizException;
 import com.zhongjie.farm.entity.GrowthRecord;
 import com.zhongjie.farm.mapper.GrowthRecordMapper;
 import com.zhongjie.farm.service.GrowthRecordService;
+import com.zhongjie.farm.service.GrowthRecordSchema;
 import org.springframework.stereotype.Service;
 import javax.annotation.Resource;
 import java.util.Date;
@@ -20,6 +21,7 @@ public class GrowthRecordServiceImpl implements GrowthRecordService {
 
     /** 生长记录数据访问层 */
     @Resource private GrowthRecordMapper growthRecordMapper;
+    @Resource private GrowthRecordSchema schema;
 
     /**
      * 新增生长记录
@@ -35,6 +37,7 @@ public class GrowthRecordServiceImpl implements GrowthRecordService {
     public void add(Long plotId, Long cropId, String stage, String description, String image, String operator) {
         if (plotId == null) throw BizException.wrongParam("请选择地块");
         if (stage == null || stage.isEmpty()) throw BizException.wrongParam("请选择生长阶段");
+        if(description!=null && description.length()>300)schema.ensureLongDescriptions();
         GrowthRecord g = new GrowthRecord();
         g.setPlotId(plotId);
         g.setCropId(cropId);
@@ -85,6 +88,7 @@ public class GrowthRecordServiceImpl implements GrowthRecordService {
         if (recordId == null) throw BizException.wrongParam("缺少记录ID");
         if (plotId == null) throw BizException.wrongParam("请选择地块");
         if (stage == null || stage.isEmpty()) throw BizException.wrongParam("请选择生长阶段");
+        if(description!=null && description.length()>300)schema.ensureLongDescriptions();
         GrowthRecord g = new GrowthRecord();
         g.setRecordId(recordId);
         g.setPlotId(plotId);

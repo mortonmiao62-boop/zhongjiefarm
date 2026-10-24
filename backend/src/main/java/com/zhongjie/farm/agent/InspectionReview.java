@@ -25,6 +25,8 @@ final class InspectionReview {
         out.trend=choice(input.trend,Arrays.asList("改善","无明显变化","加重","首次记录","无法判断"),"症状变化");
         out.notes=input.notes==null?"":input.notes.trim();if(out.notes.length()>1000)throw BizException.wrongParam("现场补充最多1000字");
         List<String> actions=previous.plan!=null && !previous.plan.actions.isEmpty()?previous.plan.actions:
+            previous.review!=null && !previous.review.actionReviews.isEmpty()?previous.review.actionReviews.stream().map(c->c.nextAction).collect(Collectors.toList()):
+            previous.review!=null && !previous.review.nextActions.isEmpty()?previous.review.nextActions:
             previous.feedback!=null?previous.feedback.checks.stream().map(c->c.action).collect(Collectors.toList()):DEFAULT_CHECKS;
         if(actions.isEmpty())actions=DEFAULT_CHECKS;
         for(String action:actions){AgentRun.InspectionCheck c=new AgentRun.InspectionCheck();c.action=action;c.result="未检查";c.note="";out.checks.add(c);}
@@ -50,12 +52,14 @@ final class InspectionReview {
         Map<String,Object> assessment=map("type","object","additionalProperties",false,"required",Arrays.asList("index","status","reason","evidenceIds"),
             "properties",map("index",map("type","integer","minimum",0),"status",map("type","string","enum",Arrays.asList("more_supported","less_supported","uncertain","needs_expert")),"reason",str,"evidenceIds",refs));
         Map<String,Object> props=map("facts",list,"changes",list,"whenToReview",str,"hypotheses",map("type","array","items",assessment,"maxItems",5),"missingInfo",list,"nextActions",list,"escalation",list,"evidenceIds",refs);
+        Map<String,Object> action=map("index",map("type","integer","minimum",0),"decision",map("type","string","enum",Arrays.asList("keep","adjust","pause","verify")),"nextAction",str,"reason",str,"evidenceIds",refs);
+        props.put("actionReviews",map("type","array","maxItems",8,"description","逐项对照OBSERVATION中的checks，index为其从0开始的序号；未检查或无法判断的步骤用verify或pause，不能标keep。写明新步骤和证据原因，必须引用OBSERVATION。", "items",map("type","object","additionalProperties",false,"required",new ArrayList<>(action.keySet()),"properties",action)));
         return map("type","function","function",map("name","draft_review_assessment","description","基于本轮现场自报、照片线索与资料复核原有假设。index对应原假设序号，从0开始；不要新增或确诊假设。无原假设时hypotheses为空。必须引用OBSERVATION；不能声称问题已解决或工单已完成。",
             "parameters",map("type","object","additionalProperties",false,"required",new ArrayList<>(props.keySet()),"properties",props)));
     }
     static Object assess(AgentRun run,JsonNode args) {
         if(!"review".equals(run.mode) || run.feedback==null || run.review!=null)throw BizException.wrongParam("本轮不能重复或跨类型生成复核");
-        TomatoAgentService.fields(args,"facts","changes","whenToReview","hypotheses","missingInfo","nextActions","escalation","evidenceIds");
+        TomatoAgentService.fields(args,"facts","changes","whenToReview","hypotheses","missingInfo","nextActions","escalation","evidenceIds","actionReviews");
         AgentRun.ReviewAssessment out=new AgentRun.ReviewAssessment();
         out.facts=strings(args,"facts",true);out.missingInfo=strings(args,"missingInfo",false);out.nextActions=strings(args,"nextActions",true);out.escalation=strings(args,"escalation",false);
         out.evidenceIds=refs(run,args);
@@ -64,6 +68,25 @@ final class InspectionReview {
         for(String action:out.nextActions)AdviceChecks.checkActions(action);
         AdviceBasis.requireUsable(run,out.nextActions);
         if(!out.evidenceIds.contains("OBSERVATION"))throw BizException.wrongParam("复核必须引用本轮现场记录");
+        if(args.has("actionReviews")) {
+            JsonNode actions=args.path("actionReviews");
+            if(!actions.isArray() || actions.size()!=run.feedback.checks.size())throw BizException.wrongParam("请逐项对照上一轮建议步骤");
+            Set<Integer> indices=new HashSet<>();
+            for(JsonNode row:actions) {
+                TomatoAgentService.fields(row,"index","decision","nextAction","reason","evidenceIds");
+                if(!row.path("index").isIntegralNumber() || !row.path("index").canConvertToInt())throw BizException.wrongParam("建议步骤编号无效");
+                int index=row.path("index").asInt(-1);
+                if(index<0 || index>=run.feedback.checks.size() || !indices.add(index))throw BizException.wrongParam("建议步骤编号无效");
+                AgentRun.InspectionCheck check=run.feedback.checks.get(index);
+                AgentRun.ActionReview item=new AgentRun.ActionReview();item.previousAction=check.action;
+                item.observation=check.result+(check.note==null || check.note.isEmpty()?"":"："+check.note);
+                item.decision=choice(row.path("decision").asText(),Arrays.asList("keep","adjust","pause","verify"),"建议调整方式");
+                if(!"已观察".equals(check.result) && "keep".equals(item.decision))throw BizException.wrongParam("未检查或无法判断的步骤应先核实，不能当作已验证后直接保留");
+                item.nextAction=text(row,"nextAction");AdviceChecks.checkActions(item.nextAction);item.reason=text(row,"reason");item.evidenceIds=refs(run,row);
+                if(!item.evidenceIds.contains("OBSERVATION"))throw BizException.wrongParam("建议调整必须引用本轮现场记录");
+                out.actionReviews.add(item);
+            }
+        }
         JsonNode rows=args.path("hypotheses");if(!rows.isArray() || rows.size()!=run.feedback.priorHypotheses.size())throw BizException.wrongParam("请逐项复核全部原假设，不可遗漏或增加");
         Set<Integer> seen=new HashSet<>();
         for(JsonNode row:rows) {

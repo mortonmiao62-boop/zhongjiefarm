@@ -1,0 +1,148 @@
+<script setup lang="ts">
+import { reactive, ref, watch, onBeforeUnmount } from "vue";
+import { http } from "../api/client";
+const props = defineProps<{ plotId: number; disabled?: boolean }>();
+const emit = defineEmits<{ (e: "saved"): void }>();
+const values = reactive({
+  region: "",
+  growingMethod: "",
+  growthStage: "",
+  waterSource: "",
+  sowingDate: "",
+  variety: "",
+});
+const updatedAt = ref(0),
+  loading = ref(false),
+  saving = ref(false),
+  error = ref(""),
+  message = ref("");
+let version = 0;
+onBeforeUnmount(() => {
+  version++;
+});
+watch(
+  () => props.plotId,
+  async (id) => {
+    const v = ++version;
+    Object.keys(values).forEach(
+      (key) => (values[key as keyof typeof values] = ""),
+    );
+    updatedAt.value = 0;
+    error.value = "";
+    message.value = "";
+    loading.value = true;
+    try {
+      const data = await http.get<
+        Partial<typeof values> & { updatedAt?: number }
+      >(`/web/ai/fields/${id}/conditions`);
+      if (v !== version) return;
+      if (data) {
+        for (const key of Object.keys(values) as (keyof typeof values)[])
+          values[key] = data[key] || "";
+        updatedAt.value = data.updatedAt || 0;
+      }
+    } catch (e) {
+      if (v === version) error.value = (e as Error).message;
+    } finally {
+      if (v === version) loading.value = false;
+    }
+  },
+  { immediate: true },
+);
+async function save() {
+  if (saving.value || loading.value || props.disabled) return;
+  const v = version,
+    id = props.plotId;
+  saving.value = true;
+  error.value = "";
+  message.value = "";
+  try {
+    const data = await http.post<{ updatedAt: number }>(
+      `/web/ai/fields/${id}/conditions`,
+      { ...values },
+    );
+    if (v !== version) return;
+    updatedAt.value = data.updatedAt;
+    message.value = "已保存为自报条件。下次分析会读取，旧分析不会自动改写。";
+    emit("saved");
+  } catch (e) {
+    if (v === version) error.value = (e as Error).message;
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+<template>
+  <details class="field-conditions">
+    <summary>维护田块条件 · 地区、生育期与水源</summary>
+    <p>
+      填写你确定的信息，未知可留空。生育期是本次自报，不会按日历自动推算；更换作物后需重新核对。
+    </p>
+    <p v-if="updatedAt" class="small-label">
+      本次作物条件更新于 {{ new Date(updatedAt).toLocaleString("zh-CN") }}
+    </p>
+    <p v-if="loading" role="status">正在读取田块条件…</p>
+    <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
+    <p v-if="message" role="status">{{ message }}</p>
+    <form @submit.prevent="save">
+      <fieldset :disabled="loading || saving || disabled">
+        <label
+          >所在地区<input
+            v-model="values.region"
+            maxlength="80"
+            placeholder="例如：山东省泰安市某县"
+        /></label>
+        <label
+          >种植方式<select aria-label="种植方式" v-model="values.growingMethod">
+            <option value="">待确认</option>
+            <option
+              v-for="s in ['露地', '大棚', '日光温室', '其他设施']"
+              :key="s"
+            >
+              {{ s }}
+            </option>
+          </select></label
+        >
+        <label
+          >当前生育期<input
+            v-model="values.growthStage"
+            maxlength="60"
+            placeholder="按实际情况填写，不清楚可留空"
+        /></label>
+        <label
+          >实际水源与灌溉条件<input
+            v-model="values.waterSource"
+            maxlength="100"
+            placeholder="例如：可滴灌，或主要依赖降雨"
+        /></label>
+        <label
+          >已发生的播种或移栽日期<input v-model="values.sowingDate" type="date"
+        /></label>
+        <label>品种名称<input v-model="values.variety" maxlength="60" /></label>
+        <button class="button secondary">
+          {{ saving ? "正在保存…" : "保存田块条件" }}
+        </button>
+      </fieldset>
+    </form>
+  </details>
+</template>
+<style scoped>
+fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.field-conditions {
+  margin: 16px 0;
+}
+input,
+select {
+  width: 100%;
+  box-sizing: border-box;
+}
+p {
+  overflow-wrap: anywhere;
+}
+</style>

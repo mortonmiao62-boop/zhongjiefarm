@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch, onBeforeUnmount } from "vue";
 import { runs, isRunning, type AgentRun, type PhotoInput } from "../api/runs";
 import ImageUpload from "./ImageUpload.vue";
+import ReviewComparison from "./ReviewComparison.vue";
 const props = defineProps<{ run: AgentRun; busy: boolean }>();
 const emit = defineEmits<{
   (e: "reviewed", run: AgentRun): void;
@@ -73,11 +74,15 @@ watch(
     });
     const actions = props.run.plan?.actions.length
       ? props.run.plan.actions
-      : props.run.feedback?.checks.map((c) => c.action) || [
-          "观察叶片部位和形态",
-          "查看根区积水及土壤表面情况",
-          "查看叶背可见虫害线索",
-        ];
+      : props.run.review?.actionReviews?.length
+        ? props.run.review.actionReviews.map((row) => row.nextAction)
+        : props.run.review?.nextActions.length
+          ? props.run.review.nextActions
+          : props.run.feedback?.checks.map((c) => c.action) || [
+              "观察叶片部位和形态",
+              "查看根区积水及土壤表面情况",
+              "查看叶背可见虫害线索",
+            ];
     checks.value = actions.map((action) => ({
       action,
       result: "未检查",
@@ -215,6 +220,17 @@ async function retry() {
             />
             <figcaption>
               {{ p.angle }} · {{ date(p.capturedAt) }}（用户填写）
+              <p v-if="p.quality">
+                {{
+                  p.quality.status === "usable"
+                    ? "局部可见，不能单凭照片确诊"
+                    : "未用于图片症状判断"
+                }}
+                · {{ p.quality.observation }}
+              </p>
+              <ul v-if="p.quality?.retake.length">
+                <li v-for="tip in p.quality.retake" :key="tip">{{ tip }}</li>
+              </ul>
             </figcaption>
           </figure>
         </section>
@@ -228,6 +244,17 @@ async function retry() {
             />
             <figcaption>
               {{ p.angle }} · {{ date(p.capturedAt) }}（用户填写）
+              <p v-if="p.quality">
+                {{
+                  p.quality.status === "usable"
+                    ? "局部可见，不能单凭照片确诊"
+                    : "未用于图片症状判断"
+                }}
+                · {{ p.quality.observation }}
+              </p>
+              <ul v-if="p.quality?.retake.length">
+                <li v-for="tip in p.quality.retake" :key="tip">{{ tip }}</li>
+              </ul>
             </figcaption>
           </figure>
         </section>
@@ -239,6 +266,9 @@ async function retry() {
         上一轮未保存现场原图，仅可对照文字记录，不能据此声称照片改善。
       </p>
       <p v-if="sourceError" class="small-label">{{ sourceError }}</p>
+      <p v-if="run.photoComparisonNote" class="small-label">
+        {{ run.photoComparisonNote }}
+      </p>
     </section>
     <section
       v-if="run.review && !isRunning(run) && run.status === 'review_ready'"
@@ -246,6 +276,11 @@ async function retry() {
     >
       <span class="eyebrow">REVISIT THE EVIDENCE</span>
       <h3>这次观察，如何改变判断？</h3>
+      <ReviewComparison
+        v-if="run.review.actionReviews?.length"
+        :rows="run.review.actionReviews"
+        @cite="emit('cite', $event)"
+      />
       <section v-if="run.review.changes?.length">
         <h4>与上次相比，建议为什么变化？</h4>
         <ul>

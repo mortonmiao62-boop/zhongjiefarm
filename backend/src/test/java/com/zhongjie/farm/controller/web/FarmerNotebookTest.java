@@ -5,6 +5,7 @@ import com.zhongjie.farm.entity.*;
 import com.zhongjie.farm.service.*;
 import com.zhongjie.farm.agent.AgentRun;
 import com.zhongjie.farm.agent.AgentRunStore;
+import com.zhongjie.farm.agent.FieldConditions;
 import org.junit.jupiter.api.*;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -37,11 +38,13 @@ class FarmerNotebookTest {
     LandPlotService plots;
     GrowthRecordService growth;
     AgentRunStore runs;
+    FieldConditions conditions;
     MockHttpSession session;
     @BeforeEach void setup() {
         controller = new FarmerNotebookController(); plots = mock(LandPlotService.class); growth = mock(GrowthRecordService.class);
         ReflectionTestUtils.setField(controller, "plots", plots); ReflectionTestUtils.setField(controller, "growth", growth);
         runs=mock(AgentRunStore.class);ReflectionTestUtils.setField(controller,"runs",runs);
+        conditions=mock(FieldConditions.class);ReflectionTestUtils.setField(controller,"conditions",conditions);
         session = new MockHttpSession(); FarmerUser farmer = new FarmerUser(); farmer.setFarmerId(7L); session.setAttribute("farmerUser", farmer);
         LandPlot plot = new LandPlot(); plot.setPlotId(1L); plot.setFarmerId(7L); plot.setCropId(4L); when(plots.fetchById(1L)).thenReturn(plot);
     }
@@ -78,4 +81,5 @@ class FarmerNotebookTest {
         assertThrows(BizException.class, () -> controller.create(new FarmerNotebookController.FieldInput(), new MockHttpSession()));
         verifyNoInteractions(plots, growth);
     }
+    @Test void fieldConditionsAreBoundToSessionOwnerAndRegisteredCrop(){FieldConditions.Input input=new FieldConditions.Input();input.region="山东";controller.saveConditions(1L,input,session);verify(conditions).save(1L,7L,4L,input);plots.fetchById(1L).setFarmerId(8L);assertThrows(BizException.class,()->controller.conditions(1L,session));assertThrows(BizException.class,()->controller.saveConditions(1L,input,session));verifyNoMoreInteractions(conditions);}
 }

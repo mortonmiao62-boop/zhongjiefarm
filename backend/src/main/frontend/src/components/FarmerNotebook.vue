@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
+import FieldConditionsForm from "./FieldConditionsForm.vue";
 import { http } from "../api/client";
 import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
@@ -64,6 +65,53 @@ const stage = ref("日常观察"),
   error = ref(""),
   message = ref(""),
   busy = ref(false);
+const filter = ref("all"),
+  visibleCount = ref(20);
+const filteredRecords = computed(() =>
+  records.value.filter(
+    (r) =>
+      filter.value === "all" ||
+      (filter.value === "conditions"
+        ? r.stage === "地块条件更新"
+        : filter.value === "correction"
+          ? r.stage === "记录更正"
+          : r.stage !== "地块条件更新" && r.stage !== "记录更正"),
+  ),
+);
+function describeRecord(r: { stage: string; description: string }) {
+  if (r.stage !== "地块条件更新") return r.description;
+  try {
+    const data = JSON.parse(r.description);
+    return [
+      ["地区", data.region],
+      ["方式", data.growingMethod],
+      ["生育期", data.growthStage],
+      ["水源", data.waterSource],
+      ["播种/移栽日期", data.sowingDate],
+      ["品种", data.variety],
+    ]
+      .map(([key, value]) => `${key}：${value || "未填写"}`)
+      .join("；");
+  } catch {
+    return "条件记录格式无法解析，请重新核对田块条件。";
+  }
+}
+function relatedRun(description: string) {
+  return description.match(/^\[关联建议任务 ([a-f0-9-]{36})，/)?.[1];
+}
+async function refreshHistory() {
+  const id = farm.selectedId,
+    v = version;
+  if (id == null) return;
+  try {
+    const data = await http.get<typeof records.value>(
+      `/web/ai/fields/${id}/records`,
+    );
+    if (v === version && id === farm.selectedId) records.value = data || [];
+  } catch (e) {
+    if (v === version) error.value = (e as Error).message;
+  }
+}
 const name = ref(""),
   soil = ref(""),
   area = ref(1),
@@ -78,6 +126,8 @@ async function load() {
   error.value = "";
   message.value = "";
   description.value = "";
+  filter.value = "all";
+  visibleCount.value = 20;
   linkedAdvice.value = null;
   savedAdvice.value = "";
   correcting.value = null;
@@ -198,6 +248,13 @@ async function saveCorrection() {
     <template v-else>
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
       <p v-if="message" role="status">{{ message }}</p>
+      <FieldConditionsForm
+        v-if="farm.selectedId != null"
+        :key="`${user.farmer.farmerId}-${farm.selectedId}-${farm.selected?.cropId ?? 'idle'}`"
+        :plot-id="farm.selectedId"
+        :disabled="props.disabled"
+        @saved="refreshHistory"
+      />
       <button
         v-if="savedAdvice"
         type="button"
@@ -260,10 +317,26 @@ async function saveCorrection() {
       </form>
       <details v-if="farm.selected" class="notebook-history">
         <summary>查看已填写记录（{{ records.length }}）</summary>
+        <label
+          >筛选农事时间线<select
+            aria-label="筛选农事时间线"
+            v-model="filter"
+            @change="visibleCount = 20"
+          >
+            <option value="all">全部记录</option>
+            <option value="actual">实际自报与历史登记</option>
+            <option value="conditions">田块条件更新</option>
+            <option value="correction">更正说明</option>
+          </select></label
+        >
         <p v-if="!records.length">
           尚无记录，可以先补充最近一次浇水、施肥或长势观察。
         </p>
-        <article v-for="r in records.slice(0, 20)" :key="r.recordId">
+        <article
+          v-for="r in filteredRecords.slice(0, visibleCount)"
+          :key="r.recordId"
+          class="notebook-event"
+        >
           <b>{{ r.stage }}</b
           ><small
             >{{ r.recordTime?.replace("T", " ") }} ·
@@ -271,9 +344,23 @@ async function saveCorrection() {
               r.operator?.startsWith("农户自报") ? "农户自报" : "历史登记"
             }}</small
           >
-          <p>{{ r.description }}</p>
+          <p>{{ describeRecord(r) }}</p>
+          <small v-if="r.stage === '建议反馈'"
+            >这是自报反馈，关联建议不等于已经执行。</small
+          >
           <button
-            v-if="r.operator === '农户自报#' + user.farmer.farmerId"
+            v-if="relatedRun(r.description)"
+            class="text-link"
+            :disabled="props.disabled"
+            @click="emit('continue', relatedRun(r.description)!)"
+          >
+            查看关联建议并继续提问
+          </button>
+          <button
+            v-if="
+              r.stage !== '地块条件更新' &&
+              r.operator === '农户自报#' + user.farmer.farmerId
+            "
             class="text-link"
             :disabled="busy || props.disabled"
             @click="
@@ -300,6 +387,16 @@ async function saveCorrection() {
             ><button type="button" @click="correcting = null">取消更正</button>
           </form>
         </article>
+        <p v-if="records.length && !filteredRecords.length">
+          这个分类暂无记录。
+        </p>
+        <button
+          v-if="filteredRecords.length > visibleCount"
+          class="text-link"
+          @click="visibleCount += 20"
+        >
+          再看20条记录
+        </button>
       </details>
       <details>
         <summary>登记或更正地块资料</summary>

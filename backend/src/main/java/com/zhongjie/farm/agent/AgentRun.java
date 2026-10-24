@@ -25,6 +25,8 @@ public class AgentRun {
     public ReviewAssessment review;
     public AdviceBasis adviceBasis;
     public PhotoQuality photoQuality;
+    public Boolean photosComparable;
+    public String photoComparisonNote;
     public static class PhotoQuality {
         public String status, observation;
         public List<String> retake = new ArrayList<>();
@@ -52,13 +54,18 @@ public class AgentRun {
         public List<String> priorHypotheses = new ArrayList<>();
     }
     public static class InspectionCheck { public String action, result, note; }
-    public static class InspectionPhoto { public String id, angle; public long capturedAt, receivedAt; }
+    public static class InspectionPhoto { public String id, angle; public long capturedAt, receivedAt; public PhotoQuality quality; }
     public static class ReviewAssessment {
+        public List<ActionReview> actionReviews = new ArrayList<>();
         public List<String> changes = new ArrayList<>();
         public String whenToReview;
         public List<String> facts = new ArrayList<>(), missingInfo = new ArrayList<>(), nextActions = new ArrayList<>(), escalation = new ArrayList<>();
         public List<HypothesisAssessment> hypotheses = new ArrayList<>();
         public List<String> evidenceIds = new ArrayList<>();
+    }
+    public static class ActionReview {
+        public String previousAction, observation, decision, nextAction, reason;
+        public List<String> evidenceIds=new ArrayList<>();
     }
     public static class HypothesisAssessment { public String hypothesis, status, reason; public List<String> evidenceIds = new ArrayList<>(); }
     public List<Retrieval> retrievals = new ArrayList<>();

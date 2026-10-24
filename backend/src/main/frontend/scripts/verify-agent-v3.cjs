@@ -236,6 +236,7 @@ fs.mkdirSync(output, { recursive: true });
           },
         ];
         task.review = {
+          actionReviews:[{previousAction:'观察根区是否积水',observation:'已观察：可见积水，尚未测量',decision:'adjust',nextAction:'继续记录叶片和根区变化',reason:'新增积水自报，仍需核实',evidenceIds:['OBSERVATION']}],
           changes: ["新增积水自报，因此先核实排水，仍不能确定黄叶病因"],
           whenToReview: "记录下一次观察时的根区与叶片变化；若加重及时求助",
           facts: ["用户报告根区有积水，照片为测试图片"],
@@ -252,6 +253,8 @@ fs.mkdirSync(output, { recursive: true });
           escalation: ["持续加重请当地农技人员核实"],
           evidenceIds: ["OBSERVATION"],
         };
+        task.feedback.photos.forEach(p=>{p.quality={status:'usable',observation:'测试图片局部可见，不是实际诊断',retake:[]};});
+        task.photoComparisonNote='缺少同角度、时间先后明确且可用的照片，只分别观察，不判断前后改善或加重。';
       }
       return r.fulfill(ok(task));
     });
@@ -341,6 +344,8 @@ fs.mkdirSync(output, { recursive: true });
         ),
     );
     check("Review explains changed advice and follow-up timing", (await page.locator('.review-result').innerText()).includes('新增积水自报') && (await page.locator('.review-result').innerText()).includes('下次复查'));
+    check('Review compares old advice, reported observation and next action', (await page.locator('.review-comparison').innerText()).includes('这次实际自报') && (await page.locator('.comparison-row').innerText()).includes('调整建议'));
+    check('Retake quality and comparison limitations stay visible', (await page.locator('.photo-comparison').innerText()).includes('局部可见') && (await page.locator('.inspection-feedback').count() ? await page.locator('.inspection-feedback').innerText() : await page.locator('.run-card').innerText()).includes('不判断前后改善或加重'));
     await page
       .locator(".hypothesis-review")
       .getByRole("button", { name: "OBSERVATION", exact: true })

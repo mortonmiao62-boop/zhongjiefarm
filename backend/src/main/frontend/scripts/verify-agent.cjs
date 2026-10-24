@@ -15,10 +15,18 @@ const output = path.resolve(__dirname, '../../../../doc/ui-review');
     let signedIn = false, task = null, polls = 0, confirmationCount = 0, sent, confirmation, failStart = false;
     let recordSaved;
     const records = [];
+    let fieldConditions=null;
+    await page.route('**/web/ai/fields/71/conditions', route=>{
+      if(route.request().method()==='POST') {
+        fieldConditions={...route.request().postDataJSON(),updatedAt:Date.now()};
+        records.unshift({recordId:records.length+1,stage:'地块条件更新',description:JSON.stringify(fieldConditions),recordTime:new Date().toISOString(),operator:'农户自报#7'});
+      }
+      return route.fulfill(ok(fieldConditions));
+    });
     await page.route('**/web/ai/fields/71/records', route => {
       if (route.request().method() === 'POST') {
         recordSaved = route.request().postDataJSON();
-        records.unshift({ ...recordSaved, recordId:1, recordTime:new Date().toISOString(), operator:'农户自报#7' });
+        records.unshift({ ...recordSaved, recordId:records.length+1, recordTime:new Date().toISOString(), operator:'农户自报#7' });
         return route.fulfill(ok(null));
       }
       return route.fulfill(ok(records));
@@ -83,6 +91,16 @@ const output = path.resolve(__dirname, '../../../../doc/ui-review');
     check('Farmer can enter real field notes without creating a service order', recordSaved.description.includes('今天上午浇水') && confirmationCount === 0);
     await page.getByText('查看已填写记录（1）',{exact:true}).click();
     check('Saved farm notes can be read back', (await page.locator('.notebook-history').innerText()).includes('傍晚下部叶片发黄'));
+    await page.locator('.field-conditions > summary').click();
+    await page.getByRole('textbox',{name:'所在地区',exact:true}).fill('山东省泰安市');
+    await page.getByLabel('种植方式',{exact:true}).selectOption('露地');
+    await page.getByRole('button',{name:'保存田块条件',exact:true}).click();
+    await page.getByText('已保存为自报条件。下次分析会读取，旧分析不会自动改写。',{exact:true}).waitFor();
+    check('Farmer conditions preserve unknown stage without inferring it', fieldConditions.region==='山东省泰安市' && fieldConditions.growingMethod==='露地' && fieldConditions.growthStage==='');
+    await page.getByLabel('筛选农事时间线',{exact:true}).selectOption('conditions');
+    check('Conditions appear as readable history instead of raw JSON', (await page.locator('.notebook-history').innerText()).includes('地区：山东省泰安市') && !(await page.locator('.notebook-history .notebook-event').innerText()).includes('"region"'));
+    await page.getByLabel('筛选农事时间线',{exact:true}).selectOption('actual');
+    check('History separates condition updates from farmer observations', await page.locator('.notebook-history .notebook-event').count()===1);
     await page.locator('.farmer-notebook > summary').click();
     await page.getByRole('button', { name: '发送消息', exact: true }).click();
     await page.getByRole('button', { name: '停止分析', exact: true }).waitFor(); check('Actual running state is shown');
