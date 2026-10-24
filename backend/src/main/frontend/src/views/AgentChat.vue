@@ -28,6 +28,20 @@ function recordToday() {
   if (!user.farmer) emit("login");
   else notebook.value?.open();
 }
+function recordAction(index: number) {
+  if (current.value) notebook.value?.openForAdvice(current.value, index);
+}
+async function continueRecordedAdvice(id: string) {
+  if (working.value) return;
+  try {
+    const run = await runs.get(id);
+    await selectRun(run);
+    input.value =
+      "我刚补充了这条建议相关的实际情况，请读取最新农事记录，说明哪些建议需要保留或调整，以及下一步怎么做。";
+  } catch (e) {
+    error.value = (e as Error).message;
+  }
+}
 const emit = defineEmits<{ (e: "login"): void }>();
 const farm = useFarmStore(),
   user = useUserStore(),
@@ -403,6 +417,7 @@ function enter(e: KeyboardEvent) {
             @cancel="action('cancel')"
             @refresh="action('refresh')"
             @restore="restoreQuestion"
+            @record-action="recordAction"
             @answer="answerQuestions"
             @saved="adoptRun"
           />
@@ -479,7 +494,11 @@ function enter(e: KeyboardEvent) {
         </div>
       </div>
       <aside class="context-panel">
-        <FarmerNotebook ref="notebook" :disabled="working" />
+        <FarmerNotebook
+          @continue="continueRecordedAdvice"
+          ref="notebook"
+          :disabled="working"
+        />
         <span class="eyebrow">IN CONTEXT</span>
         <h3>这次关注哪块田</h3>
         <label class="context-selector"

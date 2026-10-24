@@ -8,6 +8,8 @@ import javax.annotation.Resource;
 import javax.servlet.http.HttpSession;
 import java.math.BigDecimal;
 import java.util.List;
+import com.zhongjie.farm.agent.AgentRun;
+import com.zhongjie.farm.agent.AgentRunStore;
 
 /** Farmer-entered context; never accepts ownership or operator identity from the client. */
 @RestController
@@ -15,13 +17,14 @@ import java.util.List;
 public class FarmerNotebookController {
     @Resource private LandPlotService plots;
     @Resource private GrowthRecordService growth;
+    @Resource private AgentRunStore runs;
     public static class FieldInput {
         public String name, soil;
         public BigDecimal area;
         public Long cropId;
         public boolean confirmCropChange;
     }
-    public static class RecordInput { public String stage, description; }
+    public static class RecordInput { public String stage, description, sourceRunId; public Integer actionIndex; }
     @FarmerOnly @PostMapping
     public FarmResponse<Long> create(@RequestBody FieldInput input, HttpSession session) {
         Long fid = Auths.requireFarmerId(session);
@@ -64,8 +67,19 @@ public class FarmerNotebookController {
         Long fid = Auths.requireFarmerId(session);
         LandPlot plot = own(id, fid);
         if (input == null) throw BizException.wrongParam("请填写农事记录");
+        String description=text(input.description, 1000, "实际发生的情况");
+        if(input.sourceRunId!=null) {
+            AgentRun source=runs.get(input.sourceRunId,fid);
+            if(!id.equals(source.plotId) || !java.util.Objects.equals(plot.getCropId(),source.cropId))
+                throw BizException.wrongParam("建议所属地块或作物已变化，请重新分析后记录");
+            if(source.plan==null || !java.util.Arrays.asList("awaiting_confirmation","care_saved","completed").contains(source.status)
+                || input.actionIndex==null || input.actionIndex<0 || input.actionIndex>=source.plan.actions.size())
+                throw BizException.wrongParam("关联建议步骤无效");
+            description="[关联建议任务 "+source.id+"，步骤"+(input.actionIndex+1)+"："+source.plan.actions.get(input.actionIndex)+"；建议不代表已执行] 实际自报："+description;
+            if(description.length()>1000)throw BizException.wrongParam("关联建议后记录过长，请缩短实际情况描述");
+        } else if(input.actionIndex!=null)throw BizException.wrongParam("缺少关联建议任务");
         growth.add(id, plot.getCropId(), text(input.stage, 30, "记录类型或阶段"),
-            text(input.description, 1000, "实际发生的情况"), null, "农户自报#" + fid);
+            description, null, "农户自报#" + fid);
         return FarmResponse.okMsg("农事记录已保存", null);
     }
     private LandPlot own(Long id, Long fid) {

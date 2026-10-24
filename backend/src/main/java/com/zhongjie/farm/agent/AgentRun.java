@@ -66,6 +66,8 @@ public class AgentRun {
     public Map<String,String> answers = new LinkedHashMap<>();
     public List<String> changes = new ArrayList<>();
     public static class Retrieval {
+        public String outcome;
+        public boolean fallback;
         public String query, status, method;
         public long elapsedMs;
         public int matchCount;

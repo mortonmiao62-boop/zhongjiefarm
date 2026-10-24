@@ -13,6 +13,7 @@ const emit = defineEmits<{
   (e: "cancel"): void;
   (e: "refresh"): void;
   (e: "restore"): void;
+  (e: "record-action", index: number): void;
   (e: "saved", run: AgentRun): void;
   (e: "answer", answers: Record<string, string>): void;
 }>();
@@ -182,6 +183,12 @@ function pretty(text: string) {
       <summary>查看 {{ run.retrievals.length }} 次真实检索</summary>
       <article v-for="(search, i) in run.retrievals" :key="i">
         <b>{{ search.query }}</b>
+        <p v-if="search.outcome === 'empty'">
+          这次没有找到可用依据，不表示作物没有问题。可补充生育期、症状部位或具体管理条件后再查。
+        </p>
+        <p v-else-if="search.fallback">
+          本轮使用本地兜底资料，云端依据未完整取得；建议仍需核对适用条件。
+        </p>
         <p>
           {{ search.method }} · {{ search.status }} · {{ search.matchCount }} 条
           · {{ search.elapsedMs }}ms
@@ -289,7 +296,22 @@ function pretty(text: string) {
         </ul>
       </section>
       <ol>
-        <li v-for="s in run.plan.actions" :key="s">{{ s }}</li>
+        <li v-for="(s, index) in run.plan.actions" :key="s">
+          {{ s }}
+          <button
+            v-if="
+              ['awaiting_confirmation', 'care_saved', 'completed'].includes(
+                run.status,
+              )
+            "
+            type="button"
+            class="text-link"
+            :disabled="busy"
+            @click="emit('record-action', index)"
+          >
+            记录这一步的实际情况
+          </button>
+        </li>
       </ol>
       <section v-if="run.plan.whenToReview" class="care-review-time">
         <h4>什么时候再看看</h4>

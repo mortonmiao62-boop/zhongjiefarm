@@ -3,7 +3,36 @@ import { ref, watch } from "vue";
 import { http } from "../api/client";
 import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
+import type { AgentRun } from "../api/runs";
 const props = defineProps<{ disabled?: boolean }>();
+const emit = defineEmits<{ (e: "continue", runId: string): void }>();
+const linkedAdvice = ref<{
+  runId: string;
+  actionIndex: number;
+  action: string;
+} | null>(null);
+const savedAdvice = ref("");
+function openForAdvice(run: AgentRun, index: number) {
+  if (
+    props.disabled ||
+    run.plotId !== farm.selectedId ||
+    !run.plan?.actions[index]
+  )
+    return;
+  if (description.value.trim() && linkedAdvice.value?.runId !== run.id) {
+    error.value = "你还有未保存的记录，请先保存或清空后再关联建议。";
+    openNotebook();
+    return;
+  }
+  linkedAdvice.value = {
+    runId: run.id,
+    actionIndex: index,
+    action: run.plan.actions[index]!,
+  };
+  stage.value = "建议反馈";
+  savedAdvice.value = "";
+  openNotebook();
+}
 const notebook = ref<HTMLDetailsElement>();
 const editingField = ref(false),
   confirmCropChange = ref(false),
@@ -18,7 +47,7 @@ function openNotebook() {
       ?.focus({ preventScroll: true });
   }
 }
-defineExpose({ open: openNotebook });
+defineExpose({ open: openNotebook, openForAdvice });
 const farm = useFarmStore(),
   user = useUserStore();
 const records = ref<
@@ -49,6 +78,8 @@ async function load() {
   error.value = "";
   message.value = "";
   description.value = "";
+  linkedAdvice.value = null;
+  savedAdvice.value = "";
   correcting.value = null;
   correction.value = "";
   editingField.value = false;
@@ -74,12 +105,16 @@ async function saveRecord() {
   error.value = "";
   message.value = "";
   try {
+    const related = linkedAdvice.value?.runId;
     await http.post(`/web/ai/fields/${id}/records`, {
       stage: stage.value,
       description: description.value,
+      sourceRunId: linkedAdvice.value?.runId,
+      actionIndex: linkedAdvice.value?.actionIndex,
     });
     if (id === farm.selectedId) {
       await load();
+      savedAdvice.value = related || "";
       message.value = "已保存。下一次分析会读取这条记录，旧分析不会自动改写。";
     }
   } catch (e) {
@@ -163,13 +198,33 @@ async function saveCorrection() {
     <template v-else>
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
       <p v-if="message" role="status">{{ message }}</p>
+      <button
+        v-if="savedAdvice"
+        type="button"
+        class="button secondary"
+        :disabled="props.disabled"
+        @click="emit('continue', savedAdvice)"
+      >
+        带着这条记录继续提问
+      </button>
       <form v-if="farm.selected" @submit.prevent="saveRecord">
         <h4>记一笔 · {{ farm.selected.plotCode }}</h4>
+        <aside v-if="linkedAdvice" class="linked-advice">
+          <b>关联建议 · 第{{ linkedAdvice.actionIndex + 1 }}步</b>
+          <p>{{ linkedAdvice.action }}</p>
+          <p>
+            请填写实际观察、做了什么或尚未执行的原因。建议不会自动算作已完成。
+          </p>
+          <button type="button" class="text-link" @click="linkedAdvice = null">
+            取消关联
+          </button>
+        </aside>
         <label
           >记录类型<select v-model="stage" :disabled="busy || props.disabled">
             <option
               v-for="s in [
                 '日常观察',
+                '建议反馈',
                 '浇水记录',
                 '施肥记录',
                 '播种移栽',
@@ -186,7 +241,11 @@ async function saveCorrection() {
           >实际发生的情况<textarea
             v-model="description"
             required
-            maxlength="1000"
+            :maxlength="
+              linkedAdvice
+                ? Math.max(100, 850 - linkedAdvice.action.length)
+                : 1000
+            "
             rows="3"
             placeholder="例如：今天上午浇水，傍晚发现下部叶片发黄。请写明实际日期、操作和观察；尚未做的事不要写成已完成。"
             :disabled="busy || props.disabled"

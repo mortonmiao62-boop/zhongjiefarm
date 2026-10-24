@@ -44,6 +44,8 @@ public class TomatoKnowledge {
         }
     }
     public static class SearchResult {
+        public boolean fallback;
+        public String outcome;
         public String query, status, method;
         public long elapsedMs;
         public List<Entry> matches;
@@ -57,10 +59,17 @@ public class TomatoKnowledge {
         result.method="本地中文关键词检索";
         String status = "未启用云端检索";
         if (cloudEnabled) {
-            try { result.matches=cloudSearch(query).stream().filter(e -> crop == null || appliesTo(e, crop)).limit(5).collect(Collectors.toList());result.status=result.matches.isEmpty()?"云端检索成功，无适用作物片段":"云端检索成功";result.method="百炼知识检索（按作物过滤）";result.elapsedMs=System.currentTimeMillis()-started;return result; }
+            try {
+                result.matches=cloudSearch(query).stream().filter(e -> crop == null || appliesTo(e, crop)).limit(5).collect(Collectors.toList());
+                if(!result.matches.isEmpty()) {
+                    result.status="云端检索成功";result.outcome="cloud";result.method="百炼知识检索（按作物过滤）";result.elapsedMs=System.currentTimeMillis()-started;return result;
+                }
+                result.fallback=true;status="云端无适用作物片段，已尝试本地兜底；不能把空结果当作没有风险";
+            }
             catch (Exception e) {
                 org.slf4j.LoggerFactory.getLogger(TomatoKnowledge.class).warn("百炼知识检索失败，使用本地兜底（{}）", e.getClass().getSimpleName());
                 status = "百炼检索失败，已回退本地资料；请检查服务发布状态及空间权限";
+                result.fallback=true;
             }
         }
         final String retrievalStatus = status;
@@ -75,9 +84,10 @@ public class TomatoKnowledge {
                 copy.scope = e.scope + "；" + retrievalStatus;
                 return copy;
             }).collect(Collectors.toList());
+        result.outcome=result.matches.isEmpty()?"empty":result.fallback?"local_fallback":"local";
         result.elapsedMs=System.currentTimeMillis()-started;return result;
     }
-    private List<Entry> cloudSearch(String query) throws Exception {
+    List<Entry> cloudSearch(String query) throws Exception {
         if (workspaceId == null || !workspaceId.matches("ws-[a-zA-Z0-9-]+") || agentId == null || !agentId.matches("aid-[a-zA-Z0-9-]+") || apiKey == null || apiKey.trim().isEmpty())
             throw new IllegalStateException("知识检索配置不完整");
         HttpURLConnection conn = (HttpURLConnection) new URL("https://" + workspaceId + ".cn-beijing.maas.aliyuncs.com/api/v1/indices/knowledge/search").openConnection();
@@ -126,6 +136,7 @@ public class TomatoKnowledge {
     }
     static void record(AgentRun run, SearchResult search) {
         AgentRun.Retrieval record=new AgentRun.Retrieval();record.query=search.query;record.status=search.status;record.method=search.method;record.elapsedMs=search.elapsedMs;record.matchCount=search.matches.size();
+        record.outcome=search.outcome;record.fallback=search.fallback;
         search.matches.forEach(e->record.evidenceIds.add(e.id));run.retrievals.add(record);
     }
     static void annotate(AgentRun run, Entry entry) {

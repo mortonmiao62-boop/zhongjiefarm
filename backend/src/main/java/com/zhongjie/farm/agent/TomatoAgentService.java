@@ -406,7 +406,7 @@ public class TomatoAgentService {
         if (TomatoKnowledge.inferCrop(r.cropName).isEmpty())
             return map("matches", Collections.emptyList(), "limitation", "当前资料覆盖番茄、小麦和玉米；当前作物未覆盖，不套用其他作物文献");
         TomatoKnowledge.SearchResult search = knowledge.lookupForCrop(r.cropName+" "+query, r.cropName);TomatoKnowledge.record(r,search);
-        if(search.status.contains("失败")) r.degraded=true;
+        if(search.fallback || search.status.contains("失败")) r.degraded=true;
         List<TomatoKnowledge.Entry> hits = search.matches;
         r.adviceBasis=null;
         for (TomatoKnowledge.Entry e : hits) {addEvidence(r, e.id, "knowledge", e.title, e.publisher, e.url, e.text, e.scope + " 核对日期：" + e.reviewedAt);TomatoKnowledge.annotate(r,e);}

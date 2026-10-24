@@ -60,6 +60,8 @@ export interface AgentRun {
   careSavedAt?: number;
   careNote?: string;
   retrievals?: {
+    outcome?: "cloud" | "local" | "local_fallback" | "empty";
+    fallback?: boolean;
     query: string;
     status: string;
     method: string;

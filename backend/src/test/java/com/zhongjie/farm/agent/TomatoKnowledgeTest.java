@@ -5,6 +5,14 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TomatoKnowledgeTest {
+    @Test void emptyCloudFallsBackWithoutPretendingCloudEvidenceWasFound() throws Exception {
+        TomatoKnowledge knowledge=new TomatoKnowledge(){@Override java.util.List<Entry> cloudSearch(String query){return java.util.Collections.emptyList();}};
+        knowledge.load();org.springframework.test.util.ReflectionTestUtils.setField(knowledge,"cloudEnabled",true);
+        TomatoKnowledge.SearchResult result=knowledge.lookupForCrop("小麦 播种 品种","小麦");
+        assertTrue(result.fallback);assertEquals("local_fallback",result.outcome);assertFalse(result.matches.isEmpty());
+        assertTrue(result.matches.stream().allMatch(e->e.publisher.startsWith("本地兜底")));
+        assertEquals("empty",knowledge.lookupForCrop("xyz毫无相关主题","小麦").outcome);
+    }
     @Test void localResultsAreBoundToRequestedCrop() throws Exception {
         knowledge.load();
         for (String crop : new String[]{"番茄", "小麦", "玉米"}) {
