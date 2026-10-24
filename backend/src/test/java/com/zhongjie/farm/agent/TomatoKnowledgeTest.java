@@ -5,6 +5,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TomatoKnowledgeTest {
+    @Test void localResultsAreBoundToRequestedCrop() throws Exception {
+        knowledge.load();
+        for (String crop : new String[]{"番茄", "小麦", "玉米"}) {
+            TomatoKnowledge.SearchResult result = knowledge.lookupForCrop(crop + " 发黄 浇水 规划", crop);
+            assertFalse(result.matches.isEmpty(), crop);
+            assertTrue(result.matches.stream().allMatch(e -> TomatoKnowledge.appliesTo(e, crop)));
+        }
+    }
+    @Test void cloudHeadersAndDocumentIdentityPreserveCropAndSource() throws Exception {
+        String text = "CORN-08 玉米收获\n作物：玉米\n地区与适用范围：北京，需当地核实\n发布机构：官方农技机构\n原始链接：https://example.org/source\n来源核对日期：2026-10-23\n下茬冬小麦需要衔接";
+        String payload = json.writeValueAsString(java.util.Collections.singletonMap("data", java.util.Collections.singletonMap("nodes", java.util.Collections.singletonList(java.util.Collections.singletonMap("text", text)))));
+        TomatoKnowledge.Entry entry = knowledge.parseCloud(json.readTree(payload)).get(0);
+        assertTrue(TomatoKnowledge.appliesTo(entry, "玉米"));
+        assertFalse(TomatoKnowledge.appliesTo(entry, "小麦"));
+        assertEquals("https://example.org/source", entry.url);
+        assertEquals("官方农技机构", entry.publisher);
+        assertTrue(entry.scope.contains("北京"));
+        String fragment = "{\"data\":{\"nodes\":[{\"text\":\"下茬冬小麦需要衔接\",\"metadata\":{\"doc_name\":\"CORN-08.txt\"}}]}}";
+        assertTrue(TomatoKnowledge.appliesTo(knowledge.parseCloud(json.readTree(fragment)).get(0), "玉米"));
+    }
     private final TomatoKnowledge knowledge = new TomatoKnowledge();
     private final ObjectMapper json = new ObjectMapper();
     @Test void parsesRealChunksWithStableDistinctCitations() throws Exception {

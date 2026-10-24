@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useFarmStore } from "../stores/farm";
 import Icon from "../components/Icon.vue";
+import PlotTaskTimeline from "../components/PlotTaskTimeline.vue";
 import FarmScene from "../components/FarmScene.vue";
 import EnvironmentChart from "../components/EnvironmentChart.vue";
 import PlantingComparison from "../components/PlantingComparison.vue";
@@ -15,6 +16,22 @@ const farm = useFarmStore(),
   router = useRouter(),
   route = useRoute(),
   user = useUserStore();
+const focusedPlot = ref<number | null>(farm.selectedId ?? null),
+  taskPhase = ref("");
+const focusKey = computed(() => {
+  const id = Number(route.query.plot);
+  return Number.isSafeInteger(id) &&
+    farm.plots.some((plot) => plot.plotId === id)
+    ? id
+    : undefined;
+});
+watch(
+  () => farm.selectedId,
+  (id) => {
+    focusedPlot.value = id ?? null;
+    taskPhase.value = "";
+  },
+);
 const comparisonRun = ref<AgentRun>();
 const recommendation = ref<PlantingPreview>(),
   previewError = ref("");
@@ -161,12 +178,25 @@ function recommend(virtual: boolean) {
           "
         />
         <FarmScene
+          :focus-key="focusKey"
           :recommendation="recommendation"
+          :task-phase="taskPhase"
+          @focus-field="
+            focusedPlot = $event;
+            taskPhase = '';
+          "
           @recommend="recommend"
           @analyze="
             ask('分析这块地的环境变化和未处理预警，给出下一步观察建议。')
           "
-        />
+        >
+          <template #timeline>
+            <PlotTaskTimeline
+              :plot-id="focusedPlot"
+              @phase="taskPhase = $event"
+            />
+          </template>
+        </FarmScene>
         <div class="field-legend">
           <span><i class="legend-dot green"></i> 种植地块</span
           ><span><i class="legend-dot gold"></i> 待关注预警</span

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { type AgentRun, isRunning, statusName } from "../api/runs";
+import { runs, type AgentRun, isRunning, statusName } from "../api/runs";
+import InspectionPanel from "./InspectionPanel.vue";
+import AdviceBasisPanel from "./AdviceBasisPanel.vue";
 import MessageBubble from "./MessageBubble.vue";
 import Icon from "./Icon.vue";
 import FollowUpCard from "./FollowUpCard.vue";
@@ -10,10 +12,27 @@ const emit = defineEmits<{
   (e: "confirm", remark: string): void;
   (e: "cancel"): void;
   (e: "refresh"): void;
+  (e: "restore"): void;
   (e: "saved", run: AgentRun): void;
   (e: "answer", answers: Record<string, string>): void;
 }>();
 const remark = ref("");
+const savingCare = ref(false),
+  careError = ref("");
+async function saveCare() {
+  savingCare.value = true;
+  careError.value = "";
+  try {
+    emit(
+      "saved",
+      await runs.saveCare(props.run.id, props.run.plan!.revision, remark.value),
+    );
+  } catch (e) {
+    careError.value = (e as Error).message;
+  } finally {
+    savingCare.value = false;
+  }
+}
 watch(
   () => [props.run.id, props.run.plan?.remark],
   () => {
@@ -61,38 +80,64 @@ function pretty(text: string) {
       <small>建议依据当前条件重新生成，上一轮记录仍保留。</small>
     </section>
     <MessageBubble role="user" :content="run.question" />
-    <p v-if="run.hasImage" class="small-label">
+    <p v-if="run.hasImage && !run.feedback" class="small-label">
       已附作物照片 · 原图未保存，分析新照片需重新上传
     </p>
-    <ol class="run-progress" aria-label="真实工具执行进度">
-      <li v-for="(step, i) in run.steps" :key="i" :class="step.status">
-        <Icon
-          :name="
-            step.status === 'success'
-              ? 'check'
-              : step.status === 'error'
-                ? 'alert'
-                : 'clock'
-          "
-          :size="16"
-        /><span
-          ><b>{{ step.label }}</b
-          ><small>{{ step.summary || "正在执行…" }}</small></span
-        ><small v-if="step.finishedAt"
-          >{{ ((step.finishedAt - step.startedAt) / 1000).toFixed(1) }}s</small
-        >
-      </li>
-    </ol>
+    <details class="tool-details" :open="isRunning(run)">
+      <summary>
+        {{ isRunning(run) ? "正在处理你的问题" : "查看使用了哪些资料与工具" }} ·
+        {{ run.steps.length }} 步
+      </summary>
+      <ol class="run-progress" aria-label="真实工具执行进度">
+        <li v-for="(step, i) in run.steps" :key="i" :class="step.status">
+          <Icon
+            :name="
+              step.status === 'success'
+                ? 'check'
+                : step.status === 'error'
+                  ? 'alert'
+                  : 'clock'
+            "
+            :size="16"
+          /><span
+            ><b>{{ step.label }}</b
+            ><small>{{ step.summary || "正在执行…" }}</small
+            ><small v-if="step.purpose">用途：{{ step.purpose }}</small
+            ><button
+              v-for="id in step.evidenceIds || []"
+              :key="id"
+              class="text-link"
+              @click="showEvidence(id)"
+            >
+              查看本步数据 · {{ id }}
+            </button></span
+          ><small v-if="step.finishedAt"
+            >{{
+              ((step.finishedAt - step.startedAt) / 1000).toFixed(1)
+            }}s</small
+          >
+        </li>
+      </ol>
+    </details>
     <div v-if="isRunning(run)" class="thinking" role="status">
-      <span class="loading-orbit"></span>正在读取和分析。<button
-        class="text-link"
-        :disabled="busy"
-        @click="emit('cancel')"
-      >
+      <span class="loading-orbit"></span
+      >{{
+        run.steps.find((s) => s.status === "running")?.label || "正在整理建议…"
+      }}<button class="text-link" :disabled="busy" @click="emit('cancel')">
         停止分析
       </button>
     </div>
     <p v-if="run.error" class="error-banner" role="alert">{{ run.error }}</p>
+    <button
+      v-if="
+        run.mode !== 'review' && ['failed', 'cancelled'].includes(run.status)
+      "
+      class="button secondary"
+      :disabled="busy"
+      @click="emit('restore')"
+    >
+      恢复问题和输入，重新分析
+    </button>
     <p v-if="isRunning(run) && run.answer" class="small-label" role="status">
       正在生成 · 内容尚未经完整核对，请等待本轮结束
     </p>
@@ -115,6 +160,24 @@ function pretty(text: string) {
     <p v-if="run.degraded" class="degraded-note">
       部分步骤未完整完成，请留意工具错误和证据缺失。
     </p>
+    <section v-if="run.photoQuality && !isRunning(run)" class="photo-quality">
+      <h3>照片是否足够清楚？</h3>
+      <p>
+        {{
+          run.photoQuality.status === "usable"
+            ? "可以观察局部线索，仍不能单凭照片确诊。"
+            : "这张照片需要补充，尚未用于症状判断。"
+        }}
+      </p>
+      <ul v-if="run.photoQuality.retake.length">
+        <li v-for="tip in run.photoQuality.retake" :key="tip">{{ tip }}</li>
+      </ul>
+    </section>
+    <AdviceBasisPanel
+      v-if="run.adviceBasis && !isRunning(run)"
+      :basis="run.adviceBasis"
+      @cite="showEvidence"
+    />
     <details v-if="run.retrievals?.length" class="retrieval-log">
       <summary>查看 {{ run.retrievals.length }} 次真实检索</summary>
       <article v-for="(search, i) in run.retrievals" :key="i">
@@ -157,6 +220,14 @@ function pretty(text: string) {
           >
         </p>
         <p class="evidence-scope">{{ e.scope }}</p>
+        <p v-if="e.publishedAt || e.reviewedAt" class="small-label">
+          资料发布：{{ e.publishedAt || "未注明" }} · 来源核对：{{
+            e.reviewedAt || "未注明"
+          }}
+        </p>
+        <ul v-if="e.applicabilityNotes?.length" class="small-label">
+          <li v-for="note in e.applicabilityNotes" :key="note">{{ note }}</li>
+        </ul>
         <a
           v-if="e.url?.startsWith('https://')"
           :href="e.url"
@@ -167,10 +238,35 @@ function pretty(text: string) {
         >
       </details>
     </section>
+    <InspectionPanel
+      :run="run"
+      :busy="busy"
+      @reviewed="emit('saved', $event)"
+      @cite="showEvidence"
+    />
     <section v-if="run.plan" class="care-plan">
-      <span class="eyebrow">FIELD ACTION · 人工巡查</span>
+      <span class="eyebrow"
+        >MY FIELD NOTES ·
+        {{
+          run.plan.purpose === "management"
+            ? "我的日常管理建议"
+            : "我的田间观察清单"
+        }}</span
+      >
       <h3>{{ run.plan.title }}</h3>
-      <p>地块：{{ run.plotCode }} · 服务：{{ run.plan.serviceType }}</p>
+      <p>地块：{{ run.plotCode }} · 按步骤自己检查，有变化再补充记录。</p>
+      <router-link
+        v-if="run.plotId != null"
+        class="text-link"
+        :to="{ path: '/', query: { plot: String(run.plotId) } }"
+        >回到这块田查看数据 →</router-link
+      >
+      <section v-if="run.plan.facts?.length">
+        <h4>已经知道的情况</h4>
+        <ul>
+          <li v-for="fact in run.plan.facts" :key="fact">{{ fact }}</li>
+        </ul>
+      </section>
       <div v-if="run.plan.hypotheses.length">
         <h4>待核实的可能原因</h4>
         <ul>
@@ -183,14 +279,30 @@ function pretty(text: string) {
           <li v-for="s in run.plan.missingInfo" :key="s">{{ s }}</li>
         </ul>
       </div>
-      <h4>现场观察与记录步骤</h4>
+      <h4>今天先做什么</h4>
+      <section v-if="run.plan.prerequisites?.length">
+        <h4>先确认这些条件</h4>
+        <ul>
+          <li v-for="condition in run.plan.prerequisites" :key="condition">
+            {{ condition }}
+          </li>
+        </ul>
+      </section>
       <ol>
         <li v-for="s in run.plan.actions" :key="s">{{ s }}</li>
       </ol>
+      <section v-if="run.plan.whenToReview" class="care-review-time">
+        <h4>什么时候再看看</h4>
+        <p>{{ run.plan.whenToReview }}</p>
+      </section>
+      <section v-if="run.plan.seekHelpIf" class="care-help-signals">
+        <h4>出现这些情况，请找当地农技人员</h4>
+        <p>{{ run.plan.seekHelpIf }}</p>
+      </section>
       <p class="small-label">引用：{{ run.plan.evidenceIds.join(" · ") }}</p>
       <template v-if="run.status === 'awaiting_confirmation'"
         ><label class="plan-remark"
-          >提交给巡查人员的备注（可修改，最多 200 字）<textarea
+          >给自己留个提醒（选填，最多 200 字）<textarea
             v-model="remark"
             maxlength="200"
             rows="3"
@@ -198,25 +310,51 @@ function pretty(text: string) {
           />
         </label>
         <p class="small-label">
-          确认后仅创建人工巡查工单，不会启动设备、施肥或喷药。草案有效期 24
-          小时。
+          保存为自己的{{
+            run.plan.purpose === "management" ? "管理建议" : "观察清单"
+          }}，不会创建服务工单，也不代表已经执行农事。
         </p>
-        <div class="plan-buttons">
-          <button
-            class="button primary"
-            :disabled="busy || !remark.trim()"
-            @click="emit('confirm', remark)"
-          >
-            {{ busy ? "正在处理…" : "确认并创建巡查工单" }}</button
-          ><button
-            class="button secondary"
-            :disabled="busy"
-            @click="emit('cancel')"
-          >
-            放弃草案
-          </button>
-        </div></template
+        <p v-if="careError" class="error-banner" role="alert">
+          {{ careError }}
+        </p>
+        <button
+          class="button primary"
+          :disabled="busy || savingCare"
+          @click="saveCare"
+        >
+          {{
+            savingCare
+              ? "正在保存…"
+              : run.plan.purpose === "management"
+                ? "保存我的管理建议"
+                : "保存我的观察清单"
+          }}
+        </button>
+        <details class="optional-assistance">
+          <summary>需要人工协助？（可选）</summary>
+          <p>
+            仅当平台有人受理时使用。提交请求不代表已安排人员，不影响自己记录与继续咨询。
+          </p>
+          <div class="plan-buttons">
+            <button
+              class="button primary"
+              :disabled="busy || !remark.trim()"
+              @click="emit('confirm', remark)"
+            >
+              {{ busy ? "正在处理…" : "确认并创建巡查工单" }}</button
+            ><button
+              class="button secondary"
+              :disabled="busy"
+              @click="emit('cancel')"
+            >
+              放弃草案
+            </button>
+          </div>
+        </details></template
       >
+      <p v-if="run.careSavedAt" class="care-saved" role="status">
+        已保存到你的任务记录，未申请人工服务。{{ run.careNote }}
+      </p>
       <div v-if="run.order" class="order-receipt" role="status">
         <Icon name="check" :size="20" />
         <div>
@@ -236,6 +374,9 @@ function pretty(text: string) {
       </div>
     </section>
     <footer class="run-meta">
+      <span v-if="run.usageAvailable"
+        >文本 Token：输入 {{ run.inputTokens }} / 输出 {{ run.outputTokens }} ·
+      </span>
       模型请求 {{ run.modelCalls }} 次 · 工具调用 {{ run.toolCalls }} 次 · 任务
       {{ run.id.slice(0, 8) }}
     </footer>

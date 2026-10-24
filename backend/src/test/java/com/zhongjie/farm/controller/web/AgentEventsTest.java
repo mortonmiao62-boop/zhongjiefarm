@@ -33,4 +33,12 @@ class AgentEventsTest {
         when(agent.get("unknown",7L)).thenThrow(new BizException(404,"任务不存在"));
         assertThrows(BizException.class,()->controller.events("unknown",session()));
     }
+    @Test void protectedPhotoResponseIsNotCachedOrSniffed() throws Exception {
+        byte[] jpeg={(byte)255,(byte)216,(byte)255,0};when(agent.photo("task","photo",7L)).thenReturn(jpeg);
+        MockMvc mvc=MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(get("/web/ai/runs/task/photos/photo").session(session())).andExpect(status().isOk())
+            .andExpect(content().contentType("image/jpeg")).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(content().bytes(jpeg));
+        verify(agent).photo("task","photo",7L);
+    }
 }

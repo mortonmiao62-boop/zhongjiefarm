@@ -1,4 +1,5 @@
 import * as T from "three";
+import { buildCrops } from "./farm/crops";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 export interface SceneField {
@@ -8,16 +9,21 @@ export interface SceneField {
   fallow: boolean;
   warning: boolean;
   virtual?: boolean;
+  badge?: string;
+  accent?: string;
+  task?: string;
 }
 export interface FarmWorld {
   fields(fields: SceneField[]): void;
   select(key: number, focus?: boolean): void;
+  lighting(value: "day" | "sunset"): void;
   overview(): void;
   overhead(): void;
   zoom(factor: number): void;
   preview(crop: string, key?: number): void;
   active(value: boolean): void;
   motion(value: boolean): void;
+  explore(value: boolean): void;
   dispose(): void;
 }
 
@@ -26,13 +32,15 @@ export function createFarmWorld(
   host: HTMLElement,
   choose: (key: number) => void,
   failed: () => void,
+  hover: (key: number | null) => void = () => {},
 ): FarmWorld {
   const renderer = new T.WebGLRenderer({
     antialias: true,
     alpha: true,
     powerPreference: "low-power",
   });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+  const compact = host.clientWidth < 700;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, compact ? 1.25 : 1.6));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.outputColorSpace = T.SRGBColorSpace;
@@ -41,12 +49,35 @@ export function createFarmWorld(
   host.appendChild(renderer.domElement);
   renderer.domElement.setAttribute(
     "aria-label",
-    "交互三维农场：拖动旋转，滚轮缩放，右键平移",
+    "交互三维农场：拖动旋转，Ctrl 加滚轮缩放；进入漫游可使用滚轮与双指操作",
   );
   const scene = new T.Scene();
   scene.fog = new T.Fog("#ddeef5", 65, 115);
   const camera = new T.PerspectiveCamera(39, 1, 0.1, 180);
   const controls = new OrbitControls(camera, renderer.domElement);
+  let exploring = false;
+  controls.touches.ONE = null;
+  controls.touches.TWO = T.TOUCH.DOLLY_ROTATE;
+  renderer.domElement.style.touchAction = "pan-y";
+  function wheel(event: WheelEvent) {
+    if (exploring) return;
+    event.stopImmediatePropagation();
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    flight = undefined;
+    camera.position
+      .sub(controls.target)
+      .multiplyScalar(
+        Math.exp(Math.max(-300, Math.min(300, event.deltaY)) * 0.002),
+      )
+      .clampLength(controls.minDistance, controls.maxDistance)
+      .add(controls.target);
+    controls.update();
+  }
+  renderer.domElement.addEventListener("wheel", wheel, {
+    capture: true,
+    passive: false,
+  });
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.minDistance = 12;
@@ -62,7 +93,7 @@ export function createFarmWorld(
   const sun = new T.DirectionalLight("#fff1cd", 3.2);
   sun.position.set(-16, 30, 14);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1536, 1536);
+  sun.shadow.mapSize.set(compact ? 768 : 1536, compact ? 768 : 1536);
   Object.assign(sun.shadow.camera, {
     left: -24,
     right: 24,
@@ -186,6 +217,24 @@ export function createFarmWorld(
   roof.rotation.y = Math.PI / 4;
   mesh(terrain, cube, "#406752", 9.7, 1.05, -7.58, 0.85, 1.8, 0.08);
   mesh(terrain, cube, "#9ccbd0", 8.6, 1.5, -7.57, 0.6, 0.65, 0.09);
+  // Storage and boundary planting leave the paths and field entrances clear.
+  mesh(terrain, cylinder, "#8ba9a5", 12.3, 0.95, -9, 0.65, 1.6, 0.65);
+  mesh(terrain, cylinder, "#cee1d6", 12.3, 1.78, -9, 0.7, 0.12, 0.7);
+  for (let i = 0; i < 12; i++) {
+    const x = -14.6 + i * 2.15;
+    mesh(
+      terrain,
+      sphere,
+      i % 2 ? "#789858" : "#648849",
+      x,
+      0.46,
+      11.5,
+      0.3,
+      0.28,
+      0.24,
+    );
+    mesh(terrain, sphere, "#b6b39b", x + 0.4, 0.29, 11.55, 0.16, 0.1, 0.12);
+  }
   for (let i = 0; i < 3; i++)
     mesh(
       terrain,
@@ -229,137 +278,27 @@ export function createFarmWorld(
     previewCrop = "",
     previewKey = -1,
     selected = -1;
-  const outline = new T.LineLoop(
-    geo(
-      new T.BufferGeometry().setFromPoints([
-        new T.Vector3(-3.62, 0.6, -3.12),
-        new T.Vector3(3.62, 0.6, -3.12),
-        new T.Vector3(3.62, 0.6, 3.12),
-        new T.Vector3(-3.62, 0.6, 3.12),
-      ]),
-    ),
-    new T.LineBasicMaterial({ color: "#fff0a6", linewidth: 2 }),
-  );
-  scene.add(outline);
-  outline.visible = false;
-  function crops(parent: T.Group, type: string) {
-    const prototype = new T.Group();
-    const wheat = /麦/.test(type),
-      maize = /玉米/.test(type),
-      tomato = /番茄|西红柿/.test(type);
-    mesh(
-      prototype,
-      cylinder,
-      wheat ? "#b7953e" : "#49743d",
-      0,
-      0.42,
-      0,
-      0.035,
-      0.85,
-      0.035,
-    );
-    if (wheat) {
-      for (let j = 0; j < 3; j++) {
-        mesh(
-          prototype,
-          sphere,
-          "#e5be62",
-          -0.07,
-          0.65 + j * 0.13,
-          0,
-          0.1,
-          0.17,
-          0.07,
-        ).rotation.z = -0.35;
-        mesh(
-          prototype,
-          sphere,
-          "#f3d582",
-          0.07,
-          0.72 + j * 0.13,
-          0,
-          0.1,
-          0.17,
-          0.07,
-        ).rotation.z = 0.35;
-      }
-    } else if (maize) {
-      mesh(prototype, cylinder, "#638c41", 0, 0.72, 0, 0.045, 1.4, 0.045);
-      for (let j = 0; j < 4; j++) {
-        mesh(
-          prototype,
-          sphere,
-          j % 2 ? "#88a94e" : "#528d49",
-          (j % 2 ? -1 : 1) * 0.2,
-          0.4 + j * 0.2,
-          0,
-          0.36,
-          0.075,
-          0.12,
-        ).rotation.z = j % 2 ? -0.4 : 0.4;
-      }
-      mesh(prototype, sphere, "#edcb67", 0.11, 0.85, 0.08, 0.1, 0.26, 0.1);
-      mesh(prototype, cone, "#ddc380", 0, 1.5, 0, 0.1, 0.3, 0.1);
-    } else {
-      for (let j = 0; j < 3; j++)
-        mesh(
-          prototype,
-          sphere,
-          j % 2 ? "#649a4d" : "#477a43",
-          Math.sin(j * 3) * 0.2,
-          0.4 + j * 0.18,
-          Math.cos(j * 3) * 0.12,
-          0.3,
-          0.24,
-          0.26,
-        );
-      if (tomato) {
-        mesh(prototype, cylinder, "#bda478", 0.16, 0.65, 0, 0.025, 1.25, 0.025);
-        mesh(
-          prototype,
-          sphere,
-          "#dd7657",
-          -0.15,
-          0.45,
-          0.2,
-          0.115,
-          0.12,
-          0.115,
-        );
-        mesh(prototype, sphere, "#e8a14a", 0.15, 0.65, -0.18, 0.1, 0.1, 0.1);
-      }
-    }
-    const dummy = new T.Object3D(),
-      group = new T.Group();
-    parent.add(group);
-    cropGroups.push(group);
-    prototype.updateMatrixWorld(true);
-    prototype.children.forEach((child) => {
-      const source = child as T.Mesh;
-      const instances = new T.InstancedMesh(
-        source.geometry,
-        source.material,
-        48,
-      );
-      for (let n = 0; n < 48; n++) {
-        dummy.position.set(
-          ((n % 8) - 3.5) * 0.77,
-          0.51,
-          (Math.floor(n / 8) - 2.5) * 0.88,
-        );
-        dummy.rotation.set(0, Math.sin(n * 12) * 0.2, 0);
-        const s = 0.87 + (n % 5) * 0.045;
-        dummy.scale.setScalar(s);
-        dummy.updateMatrix();
-        instances.setMatrixAt(
-          n,
-          dummy.matrix.clone().multiply(source.matrixWorld),
-        );
-      }
-      instances.castShadow = true;
-      instances.receiveShadow = true;
-      group.add(instances);
-    });
+  function fieldFrame(color: string, width: number) {
+    const frame = new T.Group();
+    for (const z of [-3.2, 3.2])
+      mesh(frame, cube, color, 0, 0.62, z, 7.6, 0.065, width);
+    for (const x of [-3.75, 3.75])
+      mesh(frame, cube, color, x, 0.62, 0, width, 0.065, 6.4);
+    scene.add(frame);
+    frame.visible = false;
+    return frame;
+  }
+  const outline = fieldFrame("#ffe4a1", 0.09);
+  const hoverFrame = fieldFrame("#c4f5eb", 0.055);
+  let hovered: number | null = null;
+  function setHover(key: number | null) {
+    if (hovered === key) return;
+    hovered = key;
+    const center = key == null ? undefined : centers.get(key);
+    hoverFrame.visible = !!center;
+    if (center) hoverFrame.position.copy(center);
+    renderer.domElement.style.cursor = center ? "pointer" : "grab";
+    hover(key);
   }
   function sign(parent: T.Group, field: SceneField) {
     const canvas = document.createElement("canvas");
@@ -377,11 +316,15 @@ export function createFarmWorld(
     ctx.font = '30px "Microsoft YaHei", sans-serif';
     ctx.fillStyle = field.warning ? "#b35436" : "#668675";
     ctx.fillText(
-      field.key === previewKey && previewCrop
-        ? `规划预览 · ${previewCrop}`
-        : field.virtual
-          ? "示意预留地 · 待规划"
-          : `${field.fallow ? "休耕地" : field.crop}${field.warning ? " · 待关注" : ""}`,
+      field.task && !field.badge
+        ? `任务 · ${field.task}`
+        : field.badge
+          ? field.badge
+          : field.key === previewKey && previewCrop
+            ? `规划预览 · ${previewCrop}`
+            : field.virtual
+              ? "示意预留地 · 待规划"
+              : `${field.fallow ? "休耕地" : field.crop}${field.warning ? " · 待关注" : ""}`,
       256,
       122,
     );
@@ -425,6 +368,7 @@ export function createFarmWorld(
     centers.clear();
   }
   function populate() {
+    setHover(null);
     clearPlots();
     fields.forEach((f, i) => {
       const x = (i % 3) * 8.3 - 10.35,
@@ -458,14 +402,42 @@ export function createFarmWorld(
           0.13,
           0.22,
         );
+      // Drip lines sit between raised beds; they remain visible on unplanted plots.
+      for (let r = 0; r < 5; r++)
+        mesh(
+          group,
+          cylinder,
+          "#5d6656",
+          0,
+          0.55,
+          (r - 2) * 0.88,
+          0.025,
+          6.8,
+          0.025,
+        ).rotation.z = Math.PI / 2;
       for (const zedge of [-3.2, 3.2])
         mesh(group, cube, "#d5be8a", 0, 0.4, zedge, 7.65, 0.3, 0.2);
       for (const xedge of [-3.72, 3.72])
         mesh(group, cube, "#b7b779", xedge, 0.4, 0, 0.2, 0.3, 6.6);
+      if (f.accent) {
+        for (const zedge of [-3.2, 3.2])
+          mesh(group, cube, f.accent, 0, 0.59, zedge, 7.65, 0.12, 0.15);
+        for (const xedge of [-3.72, 3.72])
+          mesh(group, cube, f.accent, xedge, 0.59, 0, 0.15, 0.12, 6.6);
+      }
+      if (f.task) {
+        mesh(group, cylinder, "#8278a6", -2.9, 1.0, -2.5, 0.035, 1, 0.035);
+        mesh(group, sphere, "#a79aca", -2.9, 1.6, -2.5, 0.22, 0.22, 0.22);
+      }
       const previewing =
         f.key === previewKey && !!previewCrop && (f.virtual || f.fallow);
       if (previewing || (!f.virtual && !f.fallow))
-        crops(group, previewing ? previewCrop : f.crop);
+        buildCrops(
+          group,
+          previewing ? previewCrop : f.crop,
+          { mesh, cylinder, sphere, cone },
+          cropGroups,
+        );
       sign(group, f);
       if (f.warning)
         mesh(group, sphere, "#dd7657", 2.9, 1.15, -2.5, 0.24, 0.24, 0.24);
@@ -487,15 +459,39 @@ export function createFarmWorld(
     mouse = new T.Vector2();
   let down = new T.Vector2(),
     moved = false;
+  const pointers = new Set<number>();
   function pointerDown(e: PointerEvent) {
+    pointers.add(e.pointerId);
     down.set(e.clientX, e.clientY);
-    moved = false;
+    moved = pointers.size > 1;
     flight = undefined;
+    setHover(null);
+  }
+  let pointerInside = false,
+    hoverDirty = false;
+  function updatePointer(e: PointerEvent) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.set(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    );
   }
   function pointerMove(e: PointerEvent) {
-    if (down.distanceTo(new T.Vector2(e.clientX, e.clientY)) > 6) moved = true;
+    if (e.buttons && down.distanceTo(new T.Vector2(e.clientX, e.clientY)) > 6)
+      moved = true;
+    pointerInside = e.pointerType !== "touch" && !e.buttons;
+    updatePointer(e);
+    hoverDirty = true;
+    if (!pointerInside) setHover(null);
+  }
+  function pointerLeave() {
+    pointerInside = false;
+    setHover(null);
   }
   function pointerUp(e: PointerEvent) {
+    const multiple = pointers.size > 1;
+    pointers.delete(e.pointerId);
+    if (multiple) moved = true;
     if (moved || e.button !== 0) return;
     const rect = renderer.domElement.getBoundingClientRect();
     mouse.set(
@@ -506,6 +502,11 @@ export function createFarmWorld(
     const hit = raycaster.intersectObjects(pickables, false)[0];
     if (hit) choose(hit.object.userData.key);
   }
+  function pointerCancel(e: PointerEvent) {
+    pointers.delete(e.pointerId);
+    moved = true;
+    setHover(null);
+  }
   function lost(e: Event) {
     e.preventDefault();
     running = false;
@@ -515,6 +516,8 @@ export function createFarmWorld(
   renderer.domElement.addEventListener("pointerdown", pointerDown);
   renderer.domElement.addEventListener("pointermove", pointerMove);
   renderer.domElement.addEventListener("pointerup", pointerUp);
+  renderer.domElement.addEventListener("pointercancel", pointerCancel);
+  renderer.domElement.addEventListener("pointerleave", pointerLeave);
   renderer.domElement.addEventListener("webglcontextlost", lost);
   controls.addEventListener("start", () => {
     flight = undefined;
@@ -567,7 +570,14 @@ export function createFarmWorld(
         camera.position.z - (g.parent!.position.z + 2.55),
       );
     });
+    controls.target.clamp(new T.Vector3(-17, 0, -13), new T.Vector3(17, 0, 13));
     controls.update();
+    if (pointerInside && (hoverDirty || flight)) {
+      raycaster.setFromCamera(mouse, camera);
+      const hit = raycaster.intersectObjects(pickables, false)[0];
+      setHover(hit ? hit.object.userData.key : null);
+      hoverDirty = false;
+    }
     renderer.render(scene, camera);
   }
   function start() {
@@ -582,6 +592,17 @@ export function createFarmWorld(
   document.addEventListener("visibilitychange", start);
   start();
   return {
+    lighting(value) {
+      const sunset = value === "sunset";
+      sun.color.set(sunset ? "#ffc090" : "#fff1cd");
+      sun.position.set(-16, sunset ? 13 : 30, 14);
+      sun.intensity = sunset ? 2.7 : 3.2;
+      ambient.color.set(sunset ? "#ead7eb" : "#e5f5ff");
+      ambient.intensity = sunset ? 1.9 : 2.4;
+      (scene.fog as T.Fog).color.set(sunset ? "#efd5c9" : "#ddeef5");
+      water.material.color.set(sunset ? "#849fab" : "#69b9c5");
+      hoverDirty = true;
+    },
     fields(value) {
       fields = value;
       populate();
@@ -625,6 +646,11 @@ export function createFarmWorld(
     motion(value) {
       moving = value;
     },
+    explore(value) {
+      exploring = value;
+      controls.touches.ONE = value ? T.TOUCH.ROTATE : null;
+      renderer.domElement.style.touchAction = value ? "none" : "pan-y";
+    },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
@@ -632,16 +658,18 @@ export function createFarmWorld(
       observer.disconnect();
       document.removeEventListener("visibilitychange", start);
       controls.dispose();
+      renderer.domElement.removeEventListener("wheel", wheel, true);
       clearPlots();
       geometries.forEach((g) => g.dispose());
       textures.forEach((t) => t.dispose());
       materials.forEach((m) => m.dispose());
       water.material.dispose();
-      (outline.material as T.Material).dispose();
+      renderer.domElement.removeEventListener("pointerleave", pointerLeave);
       renderer.domElement.removeEventListener("webglcontextlost", lost);
       renderer.domElement.removeEventListener("pointerdown", pointerDown);
       renderer.domElement.removeEventListener("pointermove", pointerMove);
       renderer.domElement.removeEventListener("pointerup", pointerUp);
+      renderer.domElement.removeEventListener("pointercancel", pointerCancel);
       renderer.dispose();
       renderer.domElement.remove();
     },

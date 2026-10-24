@@ -8,7 +8,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:5173/ai/";
 
 (async () => {
   fs.mkdirSync(output, { recursive: true });
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined), headless: true });
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1100 },
     reducedMotion: "reduce",

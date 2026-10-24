@@ -27,6 +27,8 @@ import java.util.Scanner;
  */
 @Service
 public class DashScopeClient {
+    @Value("${ai.chat.max-output-tokens:2048}")
+    private int maxOutputTokens=2048;
     private final ThreadLocal<java.util.function.Consumer<String>> textUpdates = new ThreadLocal<>();
     public void beginTextUpdates(java.util.function.Consumer<String> listener) { textUpdates.set(listener); }
     public void endTextUpdates() { textUpdates.remove(); }
@@ -83,24 +85,16 @@ public class DashScopeClient {
      * @param prompt      提示词
      * @return 模型回答文本，失败返回 null
      */
-    public String vision(String imageBase64, String prompt) {
+    public String vision(String imageBase64, String prompt) {return visionImages(java.util.Collections.singletonList(imageBase64),prompt);}
+    public String visionImages(List<String> images,String prompt) {
         if (blank(visionApiKey)) { log.info("图片模型未配置 API Key"); return null; }
         try {
-            String b64 = imageBase64;
-            int comma = b64.indexOf(',');
-            if (comma >= 0) b64 = b64.substring(comma + 1);
-
-            List<Object> content = new ArrayList<>();
-            Map<String, Object> textPart = new HashMap<>();
-            textPart.put("type", "text");
-            textPart.put("text", prompt);
-            Map<String, Object> imgPart = new HashMap<>();
-            imgPart.put("type", "image_url");
-            Map<String, Object> url = new HashMap<>();
-            url.put("url", "data:image/jpeg;base64," + b64);
-            imgPart.put("image_url", url);
-            content.add(textPart);
-            content.add(imgPart);
+            if(images==null || images.isEmpty() || images.size()>6)throw new IllegalArgumentException("图片数量无效");
+            List<Object> content=new ArrayList<>();
+            Map<String,Object> textPart=new HashMap<>();textPart.put("type","text");textPart.put("text",prompt);content.add(textPart);
+            for(String image:images){String b64=image;int comma=b64.indexOf(',');if(comma>=0)b64=b64.substring(comma+1);
+                Map<String,Object> imagePart=new HashMap<>(),url=new HashMap<>();imagePart.put("type","image_url");url.put("url","data:image/jpeg;base64,"+b64);imagePart.put("image_url",url);content.add(imagePart);
+            }
 
             List<Object> messages = new ArrayList<>();
             Map<String, Object> user = new HashMap<>();
@@ -130,8 +124,9 @@ public class DashScopeClient {
         body.put("messages", messages);
         if (tools != null && !tools.isEmpty()) body.put("tools", tools);
         body.put("temperature", 0.3);
+        body.put("max_tokens",Math.max(256,Math.min(4096,maxOutputTokens)));
         boolean streaming = textUpdates.get() != null;
-        if (streaming) body.put("stream", true);
+        if (streaming) {body.put("stream", true);body.put("stream_options",java.util.Collections.singletonMap("include_usage",true));}
         if (new URL(endpoint).getHost().equals("api.deepseek.com"))
             body.put("thinking", java.util.Collections.singletonMap("type", "disabled"));
         String json = mapper.writeValueAsString(body);
@@ -162,6 +157,7 @@ public class DashScopeClient {
         StringBuilder content = new StringBuilder();
         Map<Integer,com.fasterxml.jackson.databind.node.ObjectNode> calls = new java.util.TreeMap<>();
         boolean finished=false;
+        JsonNode usage=null;
         try (java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8))) {
             String line;
             while((line=reader.readLine())!=null) {
@@ -169,6 +165,7 @@ public class DashScopeClient {
                 String data=line.substring(5).trim(); if(data.isEmpty()) continue;
                 if("[DONE]".equals(data)) break;
                 JsonNode chunk=mapper.readTree(data);
+                if(chunk.path("usage").isObject())usage=chunk.path("usage");
                 if(chunk.has("error")) throw new IllegalStateException("模型流式请求返回错误");
                 JsonNode choice=chunk.path("choices").path(0), delta=choice.path("delta");
                 if(!choice.path("finish_reason").isMissingNode() && !choice.path("finish_reason").isNull()) {
@@ -199,7 +196,7 @@ public class DashScopeClient {
         if(!finished) throw new IllegalStateException("模型连接中断，输出未完成");
         com.fasterxml.jackson.databind.node.ObjectNode message=mapper.createObjectNode();message.put("role","assistant");message.put("content",content.toString());
         if(!calls.isEmpty()) {com.fasterxml.jackson.databind.node.ArrayNode array=message.putArray("tool_calls");calls.values().forEach(array::add);}
-        com.fasterxml.jackson.databind.node.ObjectNode result=mapper.createObjectNode();result.putArray("choices").addObject().set("message",message);return result;
+        com.fasterxml.jackson.databind.node.ObjectNode result=mapper.createObjectNode();result.putArray("choices").addObject().set("message",message);if(usage!=null)result.set("usage",usage);return result;
     }
 
     /**

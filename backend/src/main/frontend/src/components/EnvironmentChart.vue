@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, getCurrentInstance, ref, watch } from "vue";
 import type { Reading } from "../stores/farm";
 const props = defineProps<{ readings: Reading[] }>();
+const gradientId = `environment-fill-${getCurrentInstance()!.uid}`;
 const metric = ref<"temperature" | "humidity">("temperature");
 const color = computed(() =>
   metric.value === "temperature" ? "#cf8057" : "#4c9fb2",
@@ -110,7 +111,7 @@ const times = computed(() =>
     :aria-label="`${metric === 'temperature' ? '温度' : '空气湿度'}趋势，${values.length}条记录`"
   >
     <defs>
-      <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1">
+      <linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" :stop-color="color" stop-opacity=".23" />
         <stop offset="1" :stop-color="color" stop-opacity="0" />
       </linearGradient>
@@ -129,7 +130,10 @@ const times = computed(() =>
         }}{{ metric === "temperature" ? "°" : "%" }}
       </text>
     </g>
-    <polygon :points="`42,151 ${points} 632,151`" fill="url(#chart-fill)" />
+    <polygon
+      :points="`42,151 ${points} 632,151`"
+      :fill="`url(#${gradientId})`"
+    />
     <polyline
       :key="metric + points"
       class="animated-trend"

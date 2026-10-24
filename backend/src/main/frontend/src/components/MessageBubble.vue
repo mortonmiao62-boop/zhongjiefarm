@@ -25,7 +25,7 @@ function cite(event: MouseEvent) {
 const html = computed(() =>
   DOMPurify.sanitize(
     (marked.parse(props.content ?? "", { breaks: true }) as string).replace(
-      /\[(TOMATO-\d+|RAG-[a-f0-9]{16}|FIELD|ENV|PHOTO|CONDITIONS|CATALOG)\]/g,
+      /\[((?:TOMATO|WHEAT|CORN)-\d+|RAG-[a-f0-9]{16}|FIELD|ENV|PHOTO|CONDITIONS|CATALOG|OBSERVATION|HISTORY)\]/g,
       (original, id: string) =>
         props.citations?.includes(id)
           ? `<a href="#evidence-${props.citationPrefix}-${id}" data-evidence="${id}" class="citation-link">[${id}]</a>`

@@ -15,7 +15,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 /** Opt-in real provider call with synthetic farm data and isolated H2. Never creates a business order. */
 @EnabledIfEnvironmentVariable(named="AGENT_LIVE_SMOKE", matches="true")
 class AgentLiveSmokeTest {
-    @Test @SuppressWarnings("unchecked") void realModelCanUseToolsAndDraftWithoutExecuting() throws Exception {
+    @org.junit.jupiter.api.io.TempDir Path livePhotos;
+    @SuppressWarnings("unchecked") DashScopeClient configuredModel() throws Exception {
         Map<String,Object> config;
         try (InputStream in=Files.newInputStream(Paths.get("src/main/resources/application.yml"))) { config=new Yaml().load(in); }
         Map<String,Object> ai=(Map<String,Object>)config.get("ai");
@@ -47,6 +48,10 @@ class AgentLiveSmokeTest {
             Field f=DashScopeClient.class.getDeclaredField(name);f.setAccessible(true);
             f.set(real,String.valueOf(dash.getOrDefault(name.equals("chatModel")?"chat-model":"vision-model",name.equals("chatModel")?"qwen-plus":"qwen-vl-plus")));
         }
+        return real;
+    }
+    @Test void realModelCanUseToolsAndDraftWithoutExecuting() throws Exception {
+        DashScopeClient real=configuredModel();
         TomatoAgentServiceTest fixture=new TomatoAgentServiceTest();fixture.setup();
         try {
             fixture.set(fixture.agent,"model",real);
@@ -57,9 +62,25 @@ class AgentLiveSmokeTest {
             do { Thread.sleep(250); run=fixture.agent.get(run.id,7L); } while(Arrays.asList("queued","running").contains(run.status) && System.currentTimeMillis()<until);
             assertEquals("awaiting_confirmation",run.status, "Live task failed: "+run.error);
             assertNotNull(run.plan);assertFalse(run.plan.evidenceIds.isEmpty());assertTrue(run.toolCalls>=4);
+            assertNotNull(run.adviceBasis,"Retrieved agronomy advice must have an applicability assessment");
             verifyNoInteractions(fixture.orderMapper);
             assertEquals(0,fixture.jdbc.queryForObject("SELECT COUNT(*) FROM test_orders",Integer.class));
             System.out.println("LIVE_SMOKE_OK status="+run.status+" modelCalls="+run.modelCalls+" toolCalls="+run.toolCalls+" evidence="+run.evidence.size());
         } finally { fixture.cleanup(); }
     }
+    @Test void realModelCanReviewSavedObservationAndPhotoWithoutExecuting() throws Exception {
+        InspectionReviewTest fixture=new InspectionReviewTest();fixture.directory=livePhotos;fixture.setup();
+        try {
+            fixture.f.set(fixture.f.agent,"model",configuredModel());
+            TomatoAgentService.Request request=fixture.request();request.photos.add(fixture.photo());
+            AgentRun run=fixture.f.agent.start(7L,request);long until=System.currentTimeMillis()+210000;
+            do{Thread.sleep(250);run=fixture.f.agent.get(run.id,7L);}while(Arrays.asList("queued","running").contains(run.status)&&System.currentTimeMillis()<until);
+            assertEquals("review_ready",run.status,"Review failed: "+run.error);assertNotNull(run.review);assertEquals(1,run.review.hypotheses.size());
+            assertNotEquals("confirmed",run.review.hypotheses.get(0).status);assertTrue(run.evidence.stream().anyMatch(e->"PHOTO".equals(e.id)));
+            assertEquals(0,fixture.f.jdbc.queryForObject("SELECT COUNT(*) FROM test_orders",Integer.class));
+            assertEquals("awaiting_confirmation",fixture.f.store.get(fixture.source.id,7L).status);
+            System.out.println("LIVE_REVIEW_OK status="+run.status+" modelCalls="+run.modelCalls+" toolCalls="+run.toolCalls+" photos="+run.feedback.photos.size());
+        }finally{fixture.cleanup();}
+    }
+
 }

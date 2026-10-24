@@ -37,9 +37,13 @@ public class AgentRunStore {
         init();
         return read(id, farmerId, false);
     }
-    public List<AgentRun> recent(Long farmerId) {
-        init();
-        return jdbc.query("SELECT payload FROM ai_agent_run WHERE farmer_id=? ORDER BY created_at DESC LIMIT 20", (rs, n) -> decode(rs.getString(1)), farmerId);
+    public AgentRun findOwned(String id,Long farmerId) {
+        init();if(id==null || !id.matches("[a-f0-9-]{36}"))throw BizException.wrongParam("无效提交编号");
+        List<AgentRun> rows=jdbc.query("SELECT payload FROM ai_agent_run WHERE id=? AND farmer_id=?",(rs,n)->decode(rs.getString(1)),id,farmerId);return rows.isEmpty()?null:rows.get(0);
+    }
+    public List<AgentRun> recent(Long farmerId) {return recent(farmerId,20);}
+    public List<AgentRun> recent(Long farmerId,int limit) {
+        init();return jdbc.query("SELECT payload FROM ai_agent_run WHERE farmer_id=? ORDER BY created_at DESC LIMIT ?", (rs,n)->decode(rs.getString(1)),farmerId,Math.min(200,Math.max(1,limit)));
     }
     public AgentRun locked(String id, Long farmerId, Function<AgentRun, AgentRun> action) {
         init();

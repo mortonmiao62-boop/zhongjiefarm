@@ -5,9 +5,10 @@ const assert = require("node:assert/strict"),
   path = require("node:path");
 const base = process.env.PREVIEW_URL || "http://127.0.0.1:5180/ai/";
 const output = path.resolve(__dirname, "../../../../doc/ui-review");
+fs.mkdirSync(output, { recursive: true });
 (async () => {
   const browser = await chromium.launch({
-    channel: "msedge",
+    channel: process.env.PLAYWRIGHT_CHANNEL || (process.platform === 'win32' ? 'msedge' : undefined),
     headless: true,
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });

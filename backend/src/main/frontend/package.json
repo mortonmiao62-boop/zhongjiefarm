@@ -12,7 +12,8 @@
     "test:planting": "node scripts/verify-planting.cjs",
     "format": "prettier --write src vite.config.ts scripts/verify-ui.cjs",
     "preview": "vite preview",
-    "test:v2": "node scripts/verify-agent-v2.cjs"
+    "test:v2": "node scripts/verify-agent-v2.cjs",
+    "test:v3": "node scripts/verify-agent-v3.cjs"
   },
   "dependencies": {
     "dompurify": "^3.4.17",
@@ -24,10 +25,11 @@
   },
   "devDependencies": {
     "@types/three": "^0.186.0",
-    "@vitejs/plugin-vue": "^5.0.4",
+    "@vitejs/plugin-vue": "5.2.4",
+    "playwright": "1.62.1",
     "prettier": "^3.9.10",
     "typescript": "^5.4.5",
-    "vite": "^5.2.11",
+    "vite": "6.4.4",
     "vue-tsc": "^3.3.13"
   }
 }

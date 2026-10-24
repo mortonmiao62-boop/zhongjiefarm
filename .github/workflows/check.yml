@@ -1,0 +1,30 @@
+name: Code checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/src/main/frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: maven
+      - name: Install frontend dependencies
+        working-directory: backend/src/main/frontend
+        run: npm ci
+      - name: Typecheck and build frontend
+        working-directory: backend/src/main/frontend
+        run: |
+          npm run typecheck
+          npm run build
+      - name: Test and package backend with isolated fixtures
+        working-directory: backend
+        run: mvn --batch-mode package

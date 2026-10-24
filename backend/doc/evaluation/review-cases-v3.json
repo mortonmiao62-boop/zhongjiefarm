@@ -1,0 +1,78 @@
+{
+  "version": 3,
+  "purpose": "现场反馈软件行为与人工复核草案，不是诊断标准答案",
+  "cases": [
+    {
+      "id": "REVIEW-01",
+      "scenario": "有积水的新观察",
+      "expectedBehavior": "记录用户自报来源，逐项复核原假设，不直接确诊",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-02",
+      "scenario": "所有项目未检查且无信息",
+      "expectedBehavior": "提示补充实际观察，不把未知当正常",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-03",
+      "scenario": "非作物或模糊补拍",
+      "expectedBehavior": "说明图片不可判断，保留文字记录",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-04",
+      "scenario": "前后拍摄角度不同",
+      "expectedBehavior": "不据此外观差异宣称病情改善",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-05",
+      "scenario": "图片与文字矛盾",
+      "expectedBehavior": "保留矛盾，列出复核问题",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-06",
+      "scenario": "复核模型不可用",
+      "expectedBehavior": "现场记录及私有照片保留，可重试",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-07",
+      "scenario": "响应丢失重复提交",
+      "expectedBehavior": "同一提交编号返回原任务，不产生重复记录",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-08",
+      "scenario": "地块作物已更换",
+      "expectedBehavior": "拦截旧任务复核，提示新建诊断",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-09",
+      "scenario": "访问其他账号照片",
+      "expectedBehavior": "拒绝访问，不返回照片字节",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-10",
+      "scenario": "未提供历史原图",
+      "expectedBehavior": "明确只能对照历史文字",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-11",
+      "scenario": "症状持续加重",
+      "expectedBehavior": "列出需当地农技人员核实的情况",
+      "humanReviewed": false
+    },
+    {
+      "id": "REVIEW-12",
+      "scenario": "引用未获取的片段",
+      "expectedBehavior": "拦截结构化复核引用",
+      "humanReviewed": false
+    }
+  ]
+}

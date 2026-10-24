@@ -38,3 +38,17 @@ project.private.config.json
 # Evaluation script bytecode
 __pycache__/
 *.pyc
+
+# Authenticated inspection photographs
+backend/private/
+
+# Reproducible frontend output and local review artifacts
+backend/src/main/resources/static/ai/
+backend/doc/ui-review/
+backend/doc/evaluation/verification-*.json
+backend/doc/cleanup-*.json
+backend/doc/Agent*.md
+backend/doc/百炼检索与DeepSeek配置说明.md
+backend/doc/knowledge/*.zip
+backend/doc/knowledge/tomato-v2/番茄知识库v2完整资料.md
+zhongjiefarm.com.png

@@ -26,6 +26,14 @@ class ModelStreamTest {
         assertEquals("request_follow_up",message.at("/tool_calls/0/function/name").asText());
         assertTrue(json.readTree(message.at("/tool_calls/0/function/arguments").asText()).path("questions").isArray());
     }
+    @Test void preservesUsageAfterTheFinalContentChunk() throws Exception {
+        String data=event("{\"content\":\"建议\"}","null")+event("{}","\"stop\"")
+            +"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":23,\"completion_tokens\":7}}\n\ndata: [DONE]\n";
+        JsonNode result=client.readStream(input(data),s->{});
+        assertEquals(23,result.at("/usage/prompt_tokens").asInt());
+        assertEquals(7,result.at("/usage/completion_tokens").asInt());
+        assertEquals("建议",result.at("/choices/0/message/content").asText());
+    }
     @Test void rejectsTruncationAndExcessiveTools() {
         assertThrows(IllegalStateException.class,()->client.readStream(input(event("{}","\"length\"")),s->{}));
         assertThrows(IllegalStateException.class,()->client.readStream(input(event("{\"tool_calls\":[{\"index\":9}]}","null")),s->{}));

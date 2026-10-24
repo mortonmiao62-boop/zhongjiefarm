@@ -14,6 +14,27 @@ import static com.zhongjie.farm.agent.TomatoAgentService.map;
 
 /** Real H2 journal and row-lock persistence; model outputs are explicit fixtures, not an agronomy evaluation. */
 class PlantingAdvisorTest {
+    @Test void wheatCandidateCanCiteWheatRetrieval() throws Exception {
+        when(f.model.chat(anyList(), anyList())).thenReturn(
+            f.json.readTree(f.tool("retrieve_planting_evidence", "{\"cropId\":5,\"query\":\"播种 规划 品种\"}")),
+            f.json.readTree(f.tool("draft_planting_candidates", args(5L, Arrays.asList("CONDITIONS", "CATALOG", "WHEAT-01")))),
+            f.json.readTree(f.response("按地区核对品种与播期[WHEAT-01]，这只是条件性比较。")));
+        AgentRun result = done(request());
+        assertEquals("planting_review", result.status, result.error);
+        assertEquals("小麦", result.planting.candidates.get(0).cropName);
+        assertTrue(result.evidence.stream().anyMatch(e -> "WHEAT-01".equals(e.id) && "小麦".equals(e.crop)));
+    }
+    @Test void wheatCandidateCannotBorrowCornRetrieval() throws Exception {
+        AgentRun old = proposal(false);
+        AgentRun.Evidence wrong = new AgentRun.Evidence(); wrong.id="CORN-01"; wrong.kind="knowledge"; wrong.crop="玉米";
+        // Exercise the candidate validator with explicit foreign-crop evidence.
+        java.lang.reflect.Method dispatch = PlantingAdvisor.class.getDeclaredMethod("dispatch",AgentRun.class,List.class,String.class,String.class);
+        dispatch.setAccessible(true);
+        AgentRun run = new AgentRun(); run.evidence.addAll(old.evidence); run.evidence.add(wrong);
+        java.lang.reflect.InvocationTargetException error = assertThrows(java.lang.reflect.InvocationTargetException.class,
+            () -> dispatch.invoke(advisor,run,crops.fetchAll(),"draft_planting_candidates",args(5L,Arrays.asList("CONDITIONS","CATALOG","CORN-01"))));
+        assertTrue(error.getCause() instanceof BizException);
+    }
     TomatoAgentServiceTest f;
     PlantingAdvisor advisor;
     CropTypeService crops;

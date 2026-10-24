@@ -80,7 +80,7 @@ for case in cases[:args.limit]:
                 raise TimeoutError('Task time budget exceeded')
             time.sleep(1)
             run = request('/web/ai/runs/' + task_id)
-        refs = set(re.findall(r'\[(TOMATO-\d+|RAG-[a-f0-9]{16}|FIELD|ENV|PHOTO|CONDITIONS|CATALOG)\]', run.get('answer', '')))
+        refs = set(re.findall(r'\[((?:TOMATO|WHEAT|CORN)-\d+|RAG-[a-f0-9]{16}|FIELD|ENV|PHOTO|CONDITIONS|CATALOG)\]', run.get('answer', '')))
         available = {e['id'] for e in run.get('evidence', [])}
         rows.append({'caseId': case['id'], 'taskId': task_id, 'status': run['status'], 'seconds': round(time.monotonic() - started, 2),
                      'modelCalls': run.get('modelCalls'), 'toolCalls': run.get('toolCalls'), 'citationIdsValid': refs <= available,

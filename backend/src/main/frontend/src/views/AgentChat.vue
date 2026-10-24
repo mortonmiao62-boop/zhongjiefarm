@@ -22,6 +22,12 @@ import AgentRunCard from "../components/AgentRunCard.vue";
 import ImageUpload from "../components/ImageUpload.vue";
 import Icon from "../components/Icon.vue";
 import PlantingWorkspace from "../components/PlantingWorkspace.vue";
+import FarmerNotebook from "../components/FarmerNotebook.vue";
+const notebook = ref<InstanceType<typeof FarmerNotebook>>();
+function recordToday() {
+  if (!user.farmer) emit("login");
+  else notebook.value?.open();
+}
 const emit = defineEmits<{ (e: "login"): void }>();
 const farm = useFarmStore(),
   user = useUserStore(),
@@ -35,6 +41,20 @@ const input = ref(""),
 const busy = ref(false),
   showUpload = ref(false),
   cancelRequested = ref(false);
+const recoveryNotice = ref("");
+const lastPhoto = ref<{ runId: string; image: string } | null>(null);
+function restoreQuestion() {
+  if (!current.value || working.value || current.value.mode === "review")
+    return;
+  input.value = current.value.question;
+  draft.image =
+    lastPhoto.value?.runId === current.value.id ? lastPhoto.value.image : "";
+  showUpload.value = current.value.hasImage;
+  recoveryNotice.value =
+    current.value.hasImage && !draft.image
+      ? "问题已恢复。原照片没有保存在本机，请重新添加照片后发送；原任务与已获取的证据仍保留。"
+      : "问题已恢复，请检查内容后发送。原任务与已获取的证据仍保留。";
+}
 let version = 0,
   timer: ReturnType<typeof setTimeout> | undefined,
   visible = true;
@@ -123,6 +143,8 @@ watch(
     error.value = "";
     cancelRequested.value = false;
     if (oldId) {
+      lastPhoto.value = null;
+      recoveryNotice.value = "";
       draft.image = "";
       input.value = "";
     }
@@ -171,6 +193,8 @@ function reset() {
   draft.image = "";
   showUpload.value = false;
   error.value = "";
+  lastPhoto.value = null;
+  recoveryNotice.value = "";
 }
 async function selectRun(r: AgentRun) {
   if (working.value) return;
@@ -198,6 +222,34 @@ async function selectRun(r: AgentRun) {
     if (v === version) busy.value = false;
   }
 }
+watch(
+  [() => route.query.run, () => user.farmer?.farmerId],
+  async ([id, fid]) => {
+    if (
+      typeof id !== "string" ||
+      !fid ||
+      route.query.mode === "planting" ||
+      current.value?.id === id ||
+      working.value
+    )
+      return;
+    const v = version;
+    try {
+      const r = await runs.get(id);
+      if (v === version && route.query.run === id) await selectRun(r);
+    } catch (e) {
+      if (v === version) error.value = (e as Error).message;
+    }
+  },
+  { immediate: true },
+);
+function adoptRun(run: AgentRun) {
+  current.value = run;
+  cancelRequested.value = false;
+  void router.replace({ path: "/assistant", query: { run: run.id } });
+  schedule();
+  void loadHistory();
+}
 async function send(answers?: Record<string, string>) {
   if (!input.value.trim() || working.value) return;
   if (!user.farmer) {
@@ -222,6 +274,9 @@ async function send(answers?: Record<string, string>) {
     });
     if (v !== version) return;
     current.value = r;
+    lastPhoto.value = { runId: r.id, image: draft.image };
+    recoveryNotice.value = "";
+    void router.replace({ path: "/assistant", query: { run: r.id } });
     input.value = "";
     draft.image = "";
     showUpload.value = false;
@@ -284,25 +339,45 @@ function enter(e: KeyboardEvent) {
         <Icon name="plus" :size="16" />新对话
       </button>
     </section>
+    <nav class="farmer-entry" aria-label="种植助手快捷入口">
+      <button
+        :disabled="working"
+        @click="
+          router.push({ path: '/assistant', query: { mode: 'planting' } })
+        "
+      >
+        我想种什么 →
+      </button>
+      <button
+        :disabled="working"
+        @click="
+          input = '作物长得不对劲，请帮我核对原因和今天先做什么。';
+          showUpload = true;
+        "
+      >
+        作物长得不对劲 →
+      </button>
+      <button :disabled="working" @click="recordToday">记录今天的农事 →</button>
+    </nav>
     <div class="agent-layout agent-v1">
       <div class="conversation">
         <div class="conversation-scroll">
           <div v-if="!current" class="chat-welcome">
             <span class="assistant-emblem"><Icon name="leaf" :size="37" /></span
-            ><span class="eyebrow">番茄田里的问题，一起找依据</span>
+            ><span class="eyebrow">田里的问题，一起找依据</span>
             <h2>从一片黄叶，<br />走到下一步行动。</h2>
-            <p>带上照片和地块记录。<br />先看依据，再确认巡查安排。</p>
+            <p>说说你田里的情况。<br />一起找原因，看看今天能先做什么。</p>
             <div class="question-list">
               <button
                 @click="
                   input =
-                    '番茄下部叶片发黄，请结合地块记录分析可能原因，列出缺失信息，并起草人工巡查方案。';
+                    '番茄下部叶片发黄，请告诉我自己先检查哪里、怎么观察，还需要补充什么信息，并整理为我的观察清单。';
                   showUpload = true;
                 "
               >
                 <Icon name="camera" :size="20" /><span
                   ><b>叶片发黄，该先检查什么？</b
-                  ><small>照片观察 · 农技依据 · 巡查草案</small></span
+                  ><small>照片观察 · 农技依据 · 自己动手检查</small></span
                 ><Icon name="arrow" :size="17" /></button
               ><button
                 @click="
@@ -327,14 +402,15 @@ function enter(e: KeyboardEvent) {
             @confirm="action('confirm', $event)"
             @cancel="action('cancel')"
             @refresh="action('refresh')"
+            @restore="restoreQuestion"
             @answer="answerQuestions"
-            @saved="
-              current = $event;
-              loadHistory();
-            "
+            @saved="adoptRun"
           />
         </div>
         <div class="composer-area">
+          <p v-if="recoveryNotice" class="small-label" role="status">
+            {{ recoveryNotice }}
+          </p>
           <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
           <p v-if="cancelRequested" class="small-label" role="status">
             已请求停止，等待当前模型请求返回后结束。
@@ -396,13 +472,14 @@ function enter(e: KeyboardEvent) {
           <p class="composer-hint">
             {{
               user.farmer
-                ? "AI 分析供现场核实；只有确认卡片会创建人工巡查工单。"
-                : "登录后开始分析。第一版知识库聚焦番茄。"
+                ? "建议给你自己使用，可保存观察清单、记录变化并继续提问。"
+                : "登录后开始分析。资料覆盖番茄、小麦与玉米，建议需结合地区与生育期。"
             }}
           </p>
         </div>
       </div>
       <aside class="context-panel">
+        <FarmerNotebook ref="notebook" :disabled="working" />
         <span class="eyebrow">IN CONTEXT</span>
         <h3>这次关注哪块田</h3>
         <label class="context-selector"
@@ -447,9 +524,38 @@ function enter(e: KeyboardEvent) {
         </div>
         <div class="context-divider"></div>
         <p class="small-label">
-          照片只用于本次模型分析，不保存原图。任务、证据和已确认的工单保存在服务端。
+          普通诊断照片仅用于本次推理；现场补拍的压缩照片受保护保存，供本账号回看。任务、证据和已确认的工单保存在服务端。
         </p>
       </aside>
     </div>
   </div>
 </template>
+<style scoped>
+.farmer-entry {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.farmer-entry button {
+  text-align: left;
+  padding: 14px 16px;
+  border: 1px solid #d8e4d1;
+  border-radius: 9px;
+  background: #f5f9ef;
+  color: #355e43;
+  font-size: 13px;
+}
+.farmer-entry button:disabled {
+  opacity: 0.5;
+}
+@media (max-width: 700px) {
+  .farmer-entry {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .farmer-entry button {
+    padding: 11px 14px;
+  }
+}
+</style>

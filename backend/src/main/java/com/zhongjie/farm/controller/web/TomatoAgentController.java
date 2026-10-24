@@ -39,6 +39,15 @@ public class TomatoAgentController {
         },100,400,TimeUnit.MILLISECONDS));
         return emitter;
     }
+    @FarmerOnly @GetMapping("/plot/{plotId}/timeline")
+    public FarmResponse<List<AgentRun>> timeline(@PathVariable Long plotId,HttpSession session){return FarmResponse.ok(agent.timeline(plotId,Auths.requireFarmerId(session)));}
+    @FarmerOnly @GetMapping("/{id}/photos/{photoId}")
+    public org.springframework.http.ResponseEntity<byte[]> photo(@PathVariable String id,@PathVariable String photoId,HttpSession session){
+        byte[] bytes=agent.photo(id,photoId,Auths.requireFarmerId(session));
+        return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).contentType(org.springframework.http.MediaType.IMAGE_JPEG).header("X-Content-Type-Options","nosniff").body(bytes);
+    }
+    @FarmerOnly @PostMapping("/{id}/retry-review")
+    public FarmResponse<AgentRun> retryReview(@PathVariable String id,HttpSession session){return FarmResponse.ok(agent.retryReview(id,Auths.requireFarmerId(session)));}
     @FarmerOnly @PostMapping
     public FarmResponse<AgentRun> start(@RequestBody TomatoAgentService.Request request, HttpSession session) {
         return FarmResponse.ok(agent.start(Auths.requireFarmerId(session), request));
@@ -50,6 +59,10 @@ public class TomatoAgentController {
     @FarmerOnly @PostMapping("/{id}/confirm")
     public FarmResponse<AgentRun> confirm(@PathVariable String id, @RequestBody TomatoAgentService.Confirmation request, HttpSession session) {
         return FarmResponse.ok(agent.confirm(id, Auths.requireFarmerId(session), request));
+    }
+    @FarmerOnly @PostMapping("/{id}/care")
+    public FarmResponse<AgentRun> saveCare(@PathVariable String id, @RequestBody TomatoAgentService.Confirmation request, HttpSession session) {
+        return FarmResponse.ok(agent.saveCare(id, Auths.requireFarmerId(session), request));
     }
     @FarmerOnly @PostMapping("/{id}/cancel")
     public FarmResponse<AgentRun> cancel(@PathVariable String id, HttpSession session) { return FarmResponse.ok(agent.cancel(id, Auths.requireFarmerId(session))); }

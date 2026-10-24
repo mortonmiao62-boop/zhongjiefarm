@@ -1,0 +1,361 @@
+<script setup lang="ts">
+import { ref, watch } from "vue";
+import { http } from "../api/client";
+import { useFarmStore } from "../stores/farm";
+import { useUserStore } from "../stores/user";
+const props = defineProps<{ disabled?: boolean }>();
+const notebook = ref<HTMLDetailsElement>();
+const editingField = ref(false),
+  confirmCropChange = ref(false),
+  correcting = ref<number | null>(null),
+  correction = ref("");
+function openNotebook() {
+  if (notebook.value) {
+    notebook.value.open = true;
+    notebook.value.scrollIntoView({ block: "center" });
+    notebook.value
+      .querySelector<HTMLTextAreaElement>("textarea")
+      ?.focus({ preventScroll: true });
+  }
+}
+defineExpose({ open: openNotebook });
+const farm = useFarmStore(),
+  user = useUserStore();
+const records = ref<
+  {
+    recordId: number;
+    stage: string;
+    description: string;
+    recordTime: string;
+    operator: string;
+  }[]
+>([]);
+const stage = ref("日常观察"),
+  description = ref(""),
+  error = ref(""),
+  message = ref(""),
+  busy = ref(false);
+const name = ref(""),
+  soil = ref(""),
+  area = ref(1),
+  crop = ref("");
+let version = 0;
+watch(() => [farm.selectedId, user.farmer?.farmerId], load, {
+  immediate: true,
+});
+async function load() {
+  const v = ++version;
+  records.value = [];
+  error.value = "";
+  message.value = "";
+  description.value = "";
+  correcting.value = null;
+  correction.value = "";
+  editingField.value = false;
+  confirmCropChange.value = false;
+  name.value = "";
+  soil.value = "";
+  crop.value = "";
+  area.value = 1;
+  if (!user.farmer || farm.selectedId == null) return;
+  try {
+    const data = await http.get<typeof records.value>(
+      `/web/ai/fields/${farm.selectedId}/records`,
+    );
+    if (v === version) records.value = data || [];
+  } catch (e) {
+    if (v === version) error.value = (e as Error).message;
+  }
+}
+async function saveRecord() {
+  const id = farm.selectedId;
+  if (id == null || busy.value || props.disabled) return;
+  busy.value = true;
+  error.value = "";
+  message.value = "";
+  try {
+    await http.post(`/web/ai/fields/${id}/records`, {
+      stage: stage.value,
+      description: description.value,
+    });
+    if (id === farm.selectedId) {
+      await load();
+      message.value = "已保存。下一次分析会读取这条记录，旧分析不会自动改写。";
+    }
+  } catch (e) {
+    error.value = (e as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+async function createField() {
+  if (busy.value || props.disabled) return;
+  busy.value = true;
+  error.value = "";
+  message.value = "";
+  try {
+    const selected = farm.selectedId;
+    const wasEditing = editingField.value;
+    const response = await http.post<number>(
+      wasEditing ? `/web/ai/fields/${selected}` : "/web/ai/fields",
+      {
+        name: name.value,
+        soil: soil.value,
+        area: area.value,
+        cropId: crop.value ? Number(crop.value) : null,
+        confirmCropChange: confirmCropChange.value,
+      },
+    );
+    const id = wasEditing ? selected! : response;
+    await farm.load();
+    await farm.select(id);
+    name.value = "";
+    soil.value = "";
+    message.value = wasEditing
+      ? "地块信息已更新，旧任务保留原分析。"
+      : "地块已登记，可填写农事记录或开始提问。";
+  } catch (e) {
+    error.value = (e as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+function editField() {
+  if (!farm.selected) return;
+  editingField.value = true;
+  name.value = farm.selected.plotCode;
+  soil.value = farm.selected.soilType;
+  area.value = Number(farm.selected.plotArea);
+  crop.value = farm.selected.cropId ? String(farm.selected.cropId) : "";
+  confirmCropChange.value = false;
+}
+async function saveCorrection() {
+  if (
+    busy.value ||
+    props.disabled ||
+    correcting.value == null ||
+    farm.selectedId == null
+  )
+    return;
+  busy.value = true;
+  error.value = "";
+  try {
+    await http.post(
+      `/web/ai/fields/${farm.selectedId}/records/${correcting.value}/correction`,
+      { description: correction.value },
+    );
+    await load();
+    message.value = "已追加更正说明，原记录未删除。";
+  } catch (e) {
+    error.value = (e as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+<template>
+  <details ref="notebook" class="farmer-notebook">
+    <summary>我的地块与农事记录</summary>
+    <p>
+      助手会读取你的地块登记与已填写的农事记录，包含旧项目中的历史记录。未填写不代表没有做过。环境记录可能为模拟数据，不能当作土壤实测。
+    </p>
+    <p v-if="!user.farmer">登录后可登记自己的地块和日常农事。</p>
+    <template v-else>
+      <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
+      <p v-if="message" role="status">{{ message }}</p>
+      <form v-if="farm.selected" @submit.prevent="saveRecord">
+        <h4>记一笔 · {{ farm.selected.plotCode }}</h4>
+        <label
+          >记录类型<select v-model="stage" :disabled="busy || props.disabled">
+            <option
+              v-for="s in [
+                '日常观察',
+                '浇水记录',
+                '施肥记录',
+                '播种移栽',
+                '生长阶段',
+                '其他',
+              ]"
+              :key="s"
+            >
+              {{ s }}
+            </option>
+          </select></label
+        >
+        <label
+          >实际发生的情况<textarea
+            v-model="description"
+            required
+            maxlength="1000"
+            rows="3"
+            placeholder="例如：今天上午浇水，傍晚发现下部叶片发黄。请写明实际日期、操作和观察；尚未做的事不要写成已完成。"
+            :disabled="busy || props.disabled"
+          />
+        </label>
+        <button
+          class="button primary"
+          :disabled="busy || props.disabled || !description.trim()"
+        >
+          保存农事记录
+        </button>
+      </form>
+      <details v-if="farm.selected" class="notebook-history">
+        <summary>查看已填写记录（{{ records.length }}）</summary>
+        <p v-if="!records.length">
+          尚无记录，可以先补充最近一次浇水、施肥或长势观察。
+        </p>
+        <article v-for="r in records.slice(0, 20)" :key="r.recordId">
+          <b>{{ r.stage }}</b
+          ><small
+            >{{ r.recordTime?.replace("T", " ") }} ·
+            {{
+              r.operator?.startsWith("农户自报") ? "农户自报" : "历史登记"
+            }}</small
+          >
+          <p>{{ r.description }}</p>
+          <button
+            v-if="r.operator === '农户自报#' + user.farmer.farmerId"
+            class="text-link"
+            :disabled="busy || props.disabled"
+            @click="
+              correcting = r.recordId;
+              correction = '';
+            "
+          >
+            补充更正
+          </button>
+          <form
+            v-if="correcting === r.recordId"
+            @submit.prevent="saveCorrection"
+          >
+            <label
+              >更正说明<textarea
+                v-model="correction"
+                required
+                maxlength="900"
+                rows="3"
+              /></label
+            ><small>追加更正说明，保留原记录和旧分析。</small
+            ><button class="button primary" :disabled="busy || props.disabled">
+              保存更正说明</button
+            ><button type="button" @click="correcting = null">取消更正</button>
+          </form>
+        </article>
+      </details>
+      <details>
+        <summary>登记或更正地块资料</summary>
+        <button
+          v-if="farm.selected && !editingField"
+          class="text-link"
+          :disabled="busy || props.disabled"
+          @click="editField"
+        >
+          更正当前地块
+        </button>
+        <form @submit.prevent="createField">
+          <label>地块名称<input v-model="name" required maxlength="40" /></label
+          ><label
+            >面积（亩）<input
+              v-model.number="area"
+              required
+              type="number"
+              min="0.01"
+              step="0.01" /></label
+          ><label
+            >土壤类型<input
+              v-model="soil"
+              required
+              maxlength="40"
+              placeholder="不清楚可填写：待确认" /></label
+          ><label
+            >当前作物<select v-model="crop">
+              <option value="">休耕，尚未种植</option>
+              <option
+                v-for="c in farm.crops"
+                :key="c.cropId"
+                :value="String(c.cropId)"
+              >
+                {{ c.cropName }}
+              </option>
+            </select></label
+          ><label
+            v-if="
+              editingField &&
+              (farm.selected?.cropId || '') != (Number(crop) || '')
+            "
+            ><input
+              type="checkbox"
+              v-model="confirmCropChange"
+              required
+            />确认变更作物；旧作物任务需重新分析</label
+          ><button class="button primary" :disabled="busy || props.disabled">
+            {{ editingField ? "保存地块更正" : "保存地块" }}
+          </button>
+          <button
+            v-if="editingField"
+            type="button"
+            @click="
+              editingField = false;
+              name = '';
+              soil = '';
+              crop = '';
+              area = 1;
+            "
+          >
+            改为登记新地块
+          </button>
+        </form>
+      </details>
+    </template>
+  </details>
+</template>
+<style scoped>
+.farmer-notebook {
+  padding: 16px;
+  margin: 14px 0;
+  border: 1px solid #d9e5d6;
+  border-radius: 10px;
+  background: #f8fbf5;
+  font-size: 12px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 0;
+}
+p {
+  font-size: 11px;
+  line-height: 1.8;
+  color: #6f806c;
+}
+form {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+}
+label {
+  display: grid;
+  gap: 6px;
+}
+input,
+textarea,
+select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px;
+  border: 1px solid #d5dfd0;
+  border-radius: 6px;
+  background: white;
+  font: inherit;
+}
+article {
+  padding: 10px 0;
+  border-bottom: 1px solid #dfe7d9;
+}
+small {
+  display: block;
+  margin-top: 5px;
+  font-size: 10px;
+  color: #7a8b78;
+}
+</style>

@@ -1,5 +1,8 @@
 import { http } from "./client";
 export interface Evidence {
+  publishedAt?: string;
+  reviewedAt?: string;
+  applicabilityNotes?: string[];
   id: string;
   kind: string;
   title: string;
@@ -14,6 +17,8 @@ export interface Evidence {
   retrievalStatus?: string;
 }
 export interface RunStep {
+  purpose?: string;
+  evidenceIds?: string[];
   name: string;
   label: string;
   status: string;
@@ -22,6 +27,11 @@ export interface RunStep {
   finishedAt: number;
 }
 export interface CarePlan {
+  purpose?: "management" | "observation";
+  prerequisites?: string[];
+  facts?: string[];
+  whenToReview?: string;
+  seekHelpIf?: string;
   title: string;
   serviceType: string;
   remark: string;
@@ -32,6 +42,23 @@ export interface CarePlan {
   evidenceIds: string[];
 }
 export interface AgentRun {
+  photoQuality?: { status: string; observation: string; retake: string[] };
+  adviceBasis?: {
+    items: {
+      suggestion: string;
+      applicability: string;
+      reason: string;
+      conflict: string;
+      verify: string;
+      evidenceIds: string[];
+    }[];
+    missingConditions: string[];
+  };
+  inputTokens?: number;
+  outputTokens?: number;
+  usageAvailable?: boolean;
+  careSavedAt?: number;
+  careNote?: string;
   retrievals?: {
     query: string;
     status: string;
@@ -43,7 +70,9 @@ export interface AgentRun {
   followUps?: FollowUp[];
   answers?: Record<string, string>;
   changes?: string[];
-  mode?: "diagnosis" | "planting";
+  mode?: "diagnosis" | "planting" | "review";
+  feedback?: InspectionFeedback;
+  review?: ReviewAssessment;
   plantingConditions?: PlantingConditions;
   planting?: PlantingProposal;
   id: string;
@@ -72,6 +101,47 @@ export interface AgentRun {
     dealRemark?: string;
     dealTime?: string;
   };
+}
+export interface ObservationInput {
+  observedAt: number;
+  symptomPart: string;
+  rootZone: string;
+  pestSigns: string;
+  trend: string;
+  notes: string;
+  checks: { index: number; result: string; note: string }[];
+}
+export interface PhotoInput {
+  base64: string;
+  angle: string;
+  capturedAt: number;
+}
+export interface InspectionPhoto {
+  id: string;
+  angle: string;
+  capturedAt: number;
+  receivedAt: number;
+}
+export interface InspectionFeedback extends Omit<ObservationInput, "checks"> {
+  submittedAt: number;
+  checks: { action: string; result: string; note: string }[];
+  photos: InspectionPhoto[];
+  priorHypotheses: string[];
+}
+export interface ReviewAssessment {
+  changes?: string[];
+  whenToReview?: string;
+  facts: string[];
+  hypotheses: {
+    hypothesis: string;
+    status: string;
+    reason: string;
+    evidenceIds: string[];
+  }[];
+  missingInfo: string[];
+  nextActions: string[];
+  escalation: string[];
+  evidenceIds: string[];
 }
 export interface FollowUp {
   id: string;
@@ -127,12 +197,34 @@ export const runs = {
   list: () => http.get<AgentRun[]>(base),
   confirm: (id: string, revision: number, remark: string) =>
     http.post<AgentRun>(`${base}/${id}/confirm`, { revision, remark }),
+  saveCare: (id: string, revision: number, remark: string) =>
+    http.post<AgentRun>(`${base}/${id}/care`, { revision, remark }),
   cancel: (id: string) => http.post<AgentRun>(`${base}/${id}/cancel`),
   confirmPlanting: (
     id: string,
     body: { revision: number; cropId: number; note: string },
   ) => http.post<AgentRun>(`${base}/${id}/planting/confirm`, body),
   order: (id: string) => http.post<AgentRun>(`${base}/${id}/order`),
+  timeline: (plotId: number) =>
+    http.get<AgentRun[]>(`${base}/plot/${plotId}/timeline`),
+  submitObservation: (
+    source: AgentRun,
+    submissionId: string,
+    observation: ObservationInput,
+    photos: PhotoInput[],
+  ) =>
+    http.post<AgentRun>(base, {
+      mode: "review",
+      question:
+        "请结合本轮现场记录和照片复核原有判断，说明新增事实、假设变化、局限与下一步。",
+      plotId: source.plotId,
+      previousRunId: source.id,
+      submissionId,
+      observation,
+      photos,
+    }),
+  retryReview: (id: string) =>
+    http.post<AgentRun>(`${base}/${id}/retry-review`),
 };
 export const isRunning = (run?: AgentRun | null) =>
   !!run && ["queued", "running"].includes(run.status);
@@ -141,10 +233,12 @@ export const statusName = (status: string) =>
     queued: "等待分析",
     running: "正在分析",
     needs_input: "分析完成 · 可补充信息",
-    awaiting_confirmation: "等待你确认",
+    awaiting_confirmation: "观察清单待保存",
+    care_saved: "我的观察清单已保存",
     completed: "工单已创建",
     cancelled: "已停止",
     failed: "分析未完成",
+    review_ready: "复核建议已生成",
     planting_review: "待确认种植规划",
     planting_saved: "种植规划已保存",
   })[status] || status;

@@ -19,6 +19,22 @@ import static org.mockito.Mockito.*;
 
 /** Real journal/row locks/transactions in isolated H2 MySQL mode; model and farm APIs are fixtures. */
 class TomatoAgentServiceTest {
+    @Test void farmerCanSaveChecklistWithoutCreatingOrderAndRetryIsIdempotent() {
+        AgentRun run = draft();
+        AgentRun saved = agent.saveCare(run.id, 7L, confirmation());
+        assertEquals("care_saved", saved.status);
+        assertTrue(saved.careSavedAt > 0);
+        assertEquals(saved.careSavedAt, agent.saveCare(run.id, 7L, confirmation()).careSavedAt);
+        assertNull(saved.order);
+        verifyNoInteractions(orders, orderMapper);
+    }
+    @Test void checklistRejectsOtherOwnerAndStaleRevision() {
+        AgentRun run = draft();
+        assertThrows(BizException.class, () -> agent.saveCare(run.id, 8L, confirmation()));
+        TomatoAgentService.Confirmation changed = confirmation(); changed.revision = 9;
+        assertThrows(BizException.class, () -> agent.saveCare(run.id, 7L, changed));
+        verifyNoInteractions(orders, orderMapper);
+    }
     TomatoAgentService agent;
     AgentRunStore store;
     JdbcTemplate jdbc;
@@ -102,7 +118,7 @@ class TomatoAgentServiceTest {
     @Test void interruptedRunIsRecoverableFailure() { AgentRun r=draft();r.status="running";store.save(r);assertEquals("failed",agent.get(r.id,7L).status);verifyNoInteractions(orders); }
     @Test void modelUnavailablePreservesEvidence() throws Exception {
         when(model.chat(anyList(),anyList())).thenReturn(null);
-        AgentRun r=await(agent.start(7L,request()).id);assertEquals("failed",r.status);assertTrue(r.evidence.stream().anyMatch(e->"TOMATO-01".equals(e.id)));verifyNoInteractions(orders);
+        AgentRun r=await(agent.start(7L,request()).id);assertEquals("failed",r.status);assertTrue(r.evidence.stream().anyMatch(e->"FIELD".equals(e.id)));assertTrue(r.retrievals.isEmpty());verifyNoInteractions(orders);
     }
     @Test void malformedModelResponseFailsWithoutNullPointer() throws Exception {
         when(model.chat(anyList(),anyList())).thenReturn(json.readTree("{\"choices\":[]}"));
@@ -119,7 +135,7 @@ class TomatoAgentServiceTest {
     }
     @Test void validPlanWaitsForHumanAndDoesNotWrite() throws Exception {
         String args="{\"title\":\"黄叶现场巡查\",\"remark\":\"检查叶片和土壤\",\"hypotheses\":[\"需排查水分\"],\"missingInfo\":[\"土壤含水量\"],\"actions\":[\"拍摄叶背\"],\"evidenceIds\":[\"FIELD\",\"TOMATO-01\"]}";
-        when(model.chat(anyList(),anyList())).thenReturn(json.readTree(tool("draft_inspection_plan",args)),json.readTree(response("已起草巡查方案")));
+        when(model.chat(anyList(),anyList())).thenReturn(json.readTree(tool("retrieve_agronomy_evidence","{\"query\":\"黄叶 发黄\"}")),json.readTree(tool("review_advice_basis","{\"items\":[{\"suggestion\":\"拍摄叶背\",\"applicability\":\"conditional\",\"reason\":\"只适合初步观察\",\"conflict\":\"未发现明确冲突\",\"verify\":\"核实生育期\",\"evidenceIds\":[\"TOMATO-01\"]}],\"missingConditions\":[\"生育期\"]}")),json.readTree(tool("draft_inspection_plan",args)),json.readTree(response("已起草巡查方案")));
         AgentRun r=await(agent.start(7L,request()).id);assertEquals("awaiting_confirmation",r.status);assertNotNull(r.plan);verifyNoInteractions(orders);
     }
     @Test void trendUsesActualTimeWindowAndMarksDataSource() throws Exception {
@@ -140,7 +156,7 @@ class TomatoAgentServiceTest {
         TomatoKnowledge k=new TomatoKnowledge();k.load();assertTrue(k.search("玉米价格").isEmpty());assertTrue(k.search("下部叶片发黄").stream().anyMatch(e->e.id.equals("TOMATO-01")));
     }
     @Test void photoObservationParticipatesInSameRun() throws Exception {
-        when(model.vision(anyString(),anyString())).thenReturn("下部叶片黄化，需拍摄叶背，不能确诊");
+        when(model.vision(anyString(),anyString())).thenReturn("{\"status\":\"usable\",\"observation\":\"下部叶片黄化，不能确诊\",\"retake\":[\"补拍叶背\"]}");
         when(model.chat(anyList(),anyList())).thenReturn(json.readTree(response("照片中存在黄化线索[PHOTO]，需要现场核实。")));
         TomatoAgentService.Request req=request();req.imageBase64="data:image/jpeg;base64,/9j/2Q==";
         AgentRun r=await(agent.start(7L,req).id);
@@ -148,13 +164,22 @@ class TomatoAgentServiceTest {
         assertFalse(json.writeValueAsString(r).contains("/9j/2Q=="));
         assertEquals("needs_input",r.status);verifyNoInteractions(orders);
     }
+    @Test void unsuitablePhotoStopsBeforeSymptomAdvice() throws Exception {
+        when(model.vision(anyString(),anyString())).thenReturn("{\"status\":\"blurred\",\"observation\":\"叶片边缘模糊\",\"retake\":[\"固定手机后对焦叶片\"]}");
+        TomatoAgentService.Request req=request();req.imageBase64="data:image/jpeg;base64,/9j/2Q==";
+        AgentRun r=await(agent.start(7L,req).id);
+        assertEquals("needs_input",r.status);assertNull(r.plan);assertEquals("blurred",r.photoQuality.status);
+        assertTrue(r.answer.contains("固定手机"));verify(model,never()).chat(anyList(),anyList());
+    }
     @Test void finalAnswerCannotCiteUnretrievedEvidence() throws Exception {
         when(model.chat(anyList(),anyList())).thenReturn(json.readTree(response("根据[PHOTO]判定黄叶")));
         AgentRun r=await(agent.start(7L,request()).id);assertEquals("failed",r.status);assertEquals("",r.answer);
     }
     @Test void otherCropDoesNotReceiveTomatoEvidence() throws Exception {
         CropTypeService cropService=mock(CropTypeService.class);CropType crop=new CropType();crop.setCropName("玉米");when(cropService.fetchById(4L)).thenReturn(crop);set(agent,"crops",cropService);
-        when(model.chat(anyList(),anyList())).thenReturn(json.readTree(response("当前作物不是番茄，需补充资料")));
-        AgentRun r=await(agent.start(7L,request()).id);assertFalse(r.evidence.stream().anyMatch(e->e.kind.equals("knowledge")));
+        when(model.chat(anyList(),anyList())).thenReturn(json.readTree(tool("retrieve_agronomy_evidence","{\"query\":\"发黄 烧苗\"}")),json.readTree(response("需要核实种肥和积水情况")));
+        AgentRun r=await(agent.start(7L,request()).id);
+        assertFalse(r.evidence.stream().anyMatch(e->e.id.startsWith("TOMATO-")));
+        assertTrue(r.evidence.stream().anyMatch(e->e.id.startsWith("CORN-")));
     }
 }

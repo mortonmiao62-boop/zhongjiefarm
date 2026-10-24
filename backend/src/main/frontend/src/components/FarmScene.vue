@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  nextTick,
   ref,
   shallowRef,
   watch,
@@ -10,13 +11,20 @@ import {
   onDeactivated,
 } from "vue";
 import { useFarmStore } from "../stores/farm";
+import FarmLayerPanel from "./FarmLayerPanel.vue";
+import FarmEnvironmentPanel from "./FarmEnvironmentPanel.vue";
 import type { FarmWorld, SceneField } from "./farmWorld";
 import type { PlantingPreview } from "../api/runs";
 import "./sunnyFarm.css";
 const farm = useFarmStore();
-const props = defineProps<{ recommendation?: PlantingPreview }>();
-defineEmits<{
+const props = defineProps<{
+  recommendation?: PlantingPreview;
+  taskPhase?: string;
+  focusKey?: number;
+}>();
+const emit = defineEmits<{
   (e: "analyze"): void;
+  (e: "focus-field", id: number | null): void;
   (e: "recommend", virtual: boolean): void;
 }>();
 const root = ref<HTMLElement>(),
@@ -31,6 +39,68 @@ const preview = ref(""),
   expanded = ref(false),
   motion = ref(!matchMedia("(prefers-reduced-motion: reduce)").matches);
 const previewKey = ref(-1);
+const detailsOpen = ref(false),
+  detailsExpanded = ref(false);
+const detailPanel = ref<HTMLElement>();
+const layer = ref<"crop" | "environment" | "warning" | "planning">("crop");
+const layerOptions = [
+  { key: "crop", label: "作物" },
+  { key: "environment", label: "环境" },
+  { key: "warning", label: "预警" },
+  { key: "planning", label: "规划" },
+] as const;
+const layerTitle = computed(
+  () =>
+    ({
+      crop: "作物分布",
+      environment: "环境监测",
+      warning: "预警处理",
+      planning: "种植规划",
+    })[layer.value],
+);
+const warningPlots = computed(() =>
+  farm.plots.filter((p) => farm.pending.some((w) => w.plotId === p.plotId)),
+);
+const planningPlots = computed(() =>
+  farm.plots.filter((p) => p.plotStatus !== 1),
+);
+function changeLayer(value: typeof layer.value) {
+  layer.value = value;
+  detailsOpen.value = true;
+  detailsExpanded.value = true;
+  if (value === "planning") choose(planningPlots.value[0]?.plotId ?? -1);
+  else if (value === "warning" && warningPlots.value.length)
+    choose(warningPlots.value[0]!.plotId);
+  else if (vacant.value || !farm.selected) {
+    if (farm.plots.length) choose(farm.plots[0]!.plotId);
+  }
+  void nextTick(() => {
+    const content = detailPanel.value?.querySelector(".field-details-scroll");
+    if (content) content.scrollTop = 0;
+  });
+}
+const selectedWarnings = computed(() =>
+  farm.pending.filter((w) => w.plotId === farm.selectedId),
+);
+function readingValue(value: unknown, unit: string) {
+  return value != null && Number.isFinite(Number(value))
+    ? Number(value).toLocaleString() + unit
+    : "尚未采集";
+}
+function closeDetails() {
+  detailsOpen.value = false;
+  detailsExpanded.value = false;
+  void nextTick(() =>
+    root.value
+      ?.querySelector<HTMLButtonElement>(".field-chip.selected")
+      ?.focus({ preventScroll: true }),
+  );
+}
+const lighting = ref<"day" | "sunset">("day");
+const hoveredKey = ref<number | null>(null);
+const hoveredField = computed(() =>
+  fields.value.find((f) => f.key === hoveredKey.value),
+);
 const fromAgent = computed(
   () =>
     !!props.recommendation &&
@@ -48,6 +118,36 @@ const fields = computed<SceneField[]>(() => [
     crop: farm.cropName(p.cropId),
     fallow: p.plotStatus !== 1,
     warning: farm.pending.some((w) => w.plotId === p.plotId),
+    task: p.plotId === farm.selectedId ? props.taskPhase : undefined,
+    accent:
+      layer.value === "warning"
+        ? farm.pending.some((w) => w.plotId === p.plotId)
+          ? "#dc9563"
+          : "#b3bda6"
+        : layer.value === "environment"
+          ? p.plotId === farm.selectedId
+            ? "#72b8cb"
+            : "#c2d2ce"
+          : layer.value === "planning" && p.plotStatus !== 1
+            ? "#b5a0d2"
+            : undefined,
+    badge:
+      layer.value === "warning"
+        ? farm.pending.some((w) => w.plotId === p.plotId)
+          ? "待关注 · 点击查看预警"
+          : "暂无未处理预警"
+        : layer.value === "planning"
+          ? p.plotStatus !== 1
+            ? "休耕地 · 可规划"
+            : "种植中 · 保留当前作物"
+          : layer.value === "environment"
+            ? p.plotId === farm.selectedId && farm.latest
+              ? "温度 " +
+                readingValue(farm.latest.temperature, "°C") +
+                " · 湿度 " +
+                readingValue(farm.latest.humidity, "%")
+              : "点击读取环境记录"
+            : undefined,
   })),
   {
     key: -1,
@@ -56,6 +156,8 @@ const fields = computed<SceneField[]>(() => [
     fallow: true,
     warning: false,
     virtual: true,
+    accent: layer.value === "planning" ? "#b5a0d2" : undefined,
+    badge: layer.value === "planning" ? "示意空地 · 点击推荐作物" : undefined,
   },
 ]);
 const selectedKey = computed(() =>
@@ -67,6 +169,7 @@ const warningCount = computed(
 let disposed = false,
   activated = true,
   initVersion = 0;
+let loadObserver: IntersectionObserver | undefined;
 async function init() {
   const version = ++initVersion;
   world.value?.dispose();
@@ -76,14 +179,24 @@ async function init() {
   try {
     const { createFarmWorld } = await import("./farmWorld");
     if (disposed || version !== initVersion || !stage.value) return;
-    world.value = createFarmWorld(stage.value, choose, () => {
-      error.value = "三维场景暂时不可用，可以继续通过地块列表查看与分析。";
-    });
+    world.value = createFarmWorld(
+      stage.value,
+      choose,
+      () => {
+        error.value = "三维场景暂时不可用，可以继续通过地块列表查看与分析。";
+      },
+      (key) => {
+        hoveredKey.value = key;
+      },
+    );
+    world.value.lighting(lighting.value);
     world.value.fields(fields.value);
     world.value.select(selectedKey.value);
+    if (props.focusKey != null) world.value.select(props.focusKey, true);
     if (preview.value) world.value.preview(preview.value, previewKey.value);
     world.value.active(activated && !flat.value);
     world.value.motion(motion.value);
+    world.value.explore(expanded.value);
   } catch {
     error.value = "当前设备未能加载三维场景，可以使用平面列表查看地块。";
   } finally {
@@ -91,10 +204,27 @@ async function init() {
   }
 }
 function choose(key: number) {
+  detailsOpen.value = true;
+  if (key === -1) layer.value = "planning";
+  emit("focus-field", key === -1 ? null : key);
   vacant.value = key === -1;
   if (key !== -1) void farm.select(key);
   world.value?.select(key, true);
 }
+watch(
+  [
+    () => props.focusKey,
+    () => fields.value.map((field) => field.key).join(","),
+  ],
+  ([key]) => {
+    if (
+      typeof key === "number" &&
+      fields.value.some((field) => field.key === key)
+    )
+      choose(key);
+  },
+  { immediate: true },
+);
 function changePage(delta: number) {
   page.value = Math.max(0, Math.min(pages.value - 1, page.value + delta));
 }
@@ -110,10 +240,13 @@ watch(
     previewKey.value = -1;
     world.value?.preview("");
     if (!value) return;
+    layer.value = "planning";
+    detailsOpen.value = true;
     if (value.plotId != null) {
       await farm.select(value.plotId);
       if (props.recommendation !== value) return;
     }
+    emit("focus-field", value.plotId);
     vacant.value = value.plotId == null;
     previewKey.value = value.plotId ?? -1;
     preview.value = value.cropName;
@@ -131,7 +264,10 @@ function toggleExpanded() {
     });
 }
 function escape(e: KeyboardEvent) {
-  if (e.key === "Escape") expanded.value = false;
+  if (e.key === "Escape") {
+    if (expanded.value) expanded.value = false;
+    else if (detailsOpen.value) closeDetails();
+  }
 }
 watch(
   () => farm.selectedId,
@@ -149,10 +285,24 @@ watch(fields, (value) => {
 watch(pages, (n) => {
   page.value = Math.min(page.value, n - 1);
 });
-watch(flat, (value) => world.value?.active(activated && !value));
+watch(flat, (value) => {
+  world.value?.active(activated && !value);
+  expanded.value = false;
+});
+watch(expanded, (value) => world.value?.explore(value));
+watch(lighting, (value) => world.value?.lighting(value));
 watch(motion, (value) => world.value?.motion(value));
 onMounted(() => {
-  void init();
+  loadObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        loadObserver?.disconnect();
+        void init();
+      }
+    },
+    { rootMargin: "200px" },
+  );
+  if (root.value) loadObserver.observe(root.value);
   document.addEventListener("keydown", escape);
 });
 onActivated(() => {
@@ -164,6 +314,7 @@ onDeactivated(() => {
   world.value?.active(false);
 });
 onBeforeUnmount(() => {
+  loadObserver?.disconnect();
   disposed = true;
   ++initVersion;
   world.value?.dispose();
@@ -171,39 +322,246 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <div ref="root" class="sunny-farm" :class="{ expanded, 'flat-mode': flat }">
+  <div
+    ref="root"
+    class="sunny-farm"
+    :class="{ expanded, 'flat-mode': flat, 'inspector-open': detailsOpen }"
+    :data-lighting="lighting"
+  >
     <div class="farm-toolbar">
       <span class="world-badge"
         ><i></i> FIELD EXPLORER <b>{{ flat ? "地块列表" : "3D" }}</b></span
       >
       <div class="farm-toolbar-actions">
+        <div
+          v-if="!flat"
+          class="scene-lighting"
+          role="group"
+          aria-label="场景展示光照"
+        >
+          <button :aria-pressed="lighting === 'day'" @click="lighting = 'day'">
+            晴日
+          </button>
+          <button
+            :aria-pressed="lighting === 'sunset'"
+            @click="lighting = 'sunset'"
+          >
+            暖夕
+          </button>
+        </div>
         <button :aria-pressed="motion" @click="motion = !motion">
           {{ motion ? "暂停动效" : "开启动效" }}</button
         ><button :aria-pressed="expanded" @click="toggleExpanded">
-          {{ expanded ? "收起大视野 ↙" : "展开大视野 ↗" }}
+          {{ expanded ? "退出漫游 · Esc" : "进入漫游 ↗" }}
         </button>
       </div>
     </div>
+    <div class="scene-layers" role="group" aria-label="农场数据图层">
+      <button
+        v-for="option in layerOptions"
+        :key="option.key"
+        :aria-pressed="layer === option.key"
+        @click="changeLayer(option.key)"
+      >
+        {{ option.label }}
+      </button>
+      <span>{{
+        layer === "environment"
+          ? "点击地块读取记录，非实时传感器"
+          : layer === "warning"
+            ? "橙色标记表示有待关注预警"
+            : layer === "planning"
+              ? "空地试种与推荐方案预览"
+              : "点击田块查看详情与任务"
+      }}</span>
+    </div>
     <div v-if="!flat" class="scene-intro">
       <span class="scene-kicker">A SUNNY DAY ON YOUR FARM</span>
-      <h3>把生长，看得更近。</h3>
-      <p>田埂之间，每一季都有新的可能。</p>
+      <h3>{{ layer === "crop" ? "把生长，看得更近。" : layerTitle }}</h3>
+      <p>
+        {{
+          layer === "crop"
+            ? "田埂之间，每一季都有新的可能。"
+            : layer === "environment"
+              ? "查看当前地块的采样记录与变化趋势。"
+              : layer === "warning"
+                ? "先找到需要关注的田块，再核实原因与下一步。"
+                : "选择休耕地或示意空地，比较下一季的可能。"
+        }}
+      </p>
+      <p v-if="!vacant && taskPhase" class="scene-task-phase">
+        当前地块任务 · {{ taskPhase }}
+      </p>
     </div>
-    <div class="farm-viewport" :class="{ hidden: flat }">
-      <div class="scene-sun" aria-hidden="true"></div>
-      <div ref="stage" class="three-stage" :aria-busy="loading"></div>
-      <div v-if="loading" class="scene-fallback" role="status">
-        正在展开你的农场…
+    <div
+      class="farm-workspace"
+      :class="{
+        'has-details': detailsOpen,
+        'details-expanded': detailsExpanded,
+      }"
+    >
+      <div class="farm-viewport" :class="{ hidden: flat }">
+        <div class="scene-sun" aria-hidden="true"></div>
+        <div ref="stage" class="three-stage" :aria-busy="loading"></div>
+        <div v-if="loading" class="scene-fallback" role="status">
+          正在展开你的农场…
+        </div>
+        <div v-if="error" class="scene-fallback" role="status">
+          <p>{{ error }}</p>
+          <button @click="flat = true">查看平面列表</button
+          ><button @click="init">重试 3D</button>
+        </div>
       </div>
-      <div v-if="error" class="scene-fallback" role="status">
-        <p>{{ error }}</p>
-        <button @click="flat = true">查看平面列表</button
-        ><button @click="init">重试 3D</button>
-      </div>
+      <aside
+        v-if="detailsOpen"
+        ref="detailPanel"
+        class="field-details"
+        aria-label="地块详情"
+      >
+        <header class="field-details-header">
+          <span
+            >{{ layerTitle }}
+            <small>{{
+              vacant ? "规划空间" : farm.demo ? "演示数据" : "当前账号"
+            }}</small></span
+          >
+          <button aria-label="关闭地块详情" @click="closeDetails">✕</button>
+        </header>
+        <button
+          class="drawer-toggle"
+          :aria-expanded="detailsExpanded"
+          @click="detailsExpanded = !detailsExpanded"
+        >
+          {{ detailsExpanded ? "收起详情 ↓" : "展开详情 ↑" }}
+        </button>
+        <div
+          class="field-details-scroll"
+          tabindex="0"
+          aria-label="地块详情内容"
+        >
+          <FarmLayerPanel :layer="layer" @choose="choose" />
+          <div
+            v-if="vacant && layer === 'planning'"
+            class="scene-selection vacant-selection"
+          >
+            <div>
+              <span class="selection-eyebrow">PLAN SOMETHING NEW</span>
+              <h3>给下一季，留一点想象。</h3>
+              <p>
+                示意预留地尚未绑定真实地块。选择作物可查看外观，适种条件请交给助手进一步核实。
+              </p>
+              <div
+                v-if="!recommendation"
+                class="preview-crops"
+                aria-label="空地种植预览"
+              >
+                <button
+                  v-for="crop in ['番茄', '小麦', '玉米']"
+                  :key="crop"
+                  :aria-pressed="preview === crop"
+                  @click="updatePreview(crop)"
+                >
+                  {{ crop }}</button
+                ><button v-if="preview" @click="updatePreview('')">
+                  清空预览
+                </button>
+              </div>
+              <small v-if="preview" class="preview-note"
+                >规划预览 · {{ preview }} · 尚未保存为种植记录</small
+              >
+            </div>
+            <button class="farm-action" @click="$emit('recommend', true)">
+              让助手推荐作物 ↗
+            </button>
+          </div>
+          <div v-else-if="!vacant && farm.selected" class="scene-selection">
+            <div>
+              <span class="selection-eyebrow"
+                >FIELD IN FOCUS /
+                {{ farm.selected.plotStatus === 1 ? "种植中" : "休耕中" }}</span
+              >
+              <h3>{{ farm.selected.plotCode }}</h3>
+              <p>
+                {{
+                  farm.selected.plotStatus === 1
+                    ? farm.cropName(farm.selected.cropId)
+                    : "休耕地 · 可规划下一季"
+                }}
+              </p>
+              <p>
+                {{ farm.selected.plotArea }} 亩 <span>·</span>
+                {{ farm.selected.soilType || "土壤信息待补充" }} <span>·</span>
+                <em :class="{ attention: warningCount }">{{
+                  warningCount
+                    ? `${warningCount} 条待关注预警`
+                    : "暂无未处理预警"
+                }}</em>
+              </p>
+            </div>
+            <button
+              v-if="layer === 'crop' || layer === 'planning'"
+              class="farm-action"
+              @click="
+                farm.selected.plotStatus !== 1
+                  ? $emit('recommend', false)
+                  : changeLayer('environment')
+              "
+            >
+              {{
+                farm.selected.plotStatus !== 1
+                  ? "推荐种植作物 ↗"
+                  : "查看环境记录 →"
+              }}
+            </button>
+            <button
+              v-if="
+                layer === 'environment' ||
+                layer === 'warning' ||
+                layer === 'crop'
+              "
+              class="farm-action"
+              @click="$emit('analyze')"
+            >
+              让 Agent 分析 ↗
+            </button>
+            <p v-if="layer === 'planning' && farm.selected.plotStatus === 1">
+              当前地块正在种植。请从上方选择休耕地或示意空地开展规划。
+            </p>
+          </div>
+
+          <FarmEnvironmentPanel
+            v-if="layer === 'environment' && !vacant && farm.selected"
+          />
+          <section v-if="layer === 'warning' && !vacant" class="field-alerts">
+            <h4>
+              待关注预警 <b>{{ selectedWarnings.length }}</b>
+            </h4>
+            <p v-if="!selectedWarnings.length">
+              {{
+                farm.error ? "预警信息可能不完整，请稍后重试" : "暂无未处理预警"
+              }}
+            </p>
+            <article v-for="warning in selectedWarnings" :key="warning.warnId">
+              <strong>{{ warning.warnKind }}</strong>
+              <p>
+                记录值 {{ warning.realVal ?? "—" }} · 触发阈值
+                {{ warning.triggerVal ?? "—" }}
+              </p>
+            </article>
+            <p v-if="taskPhase" class="field-task-status">
+              当前任务 · {{ taskPhase }}
+            </p>
+          </section>
+          <p v-if="vacant" class="field-planning-note">
+            外观预览不会执行种植。让助手核实土壤、季节和用水条件后，可比较推荐方案并保存规划。
+          </p>
+          <slot v-if="!vacant && layer !== 'environment'" name="timeline" />
+        </div>
+      </aside>
     </div>
     <div v-if="!flat" class="scene-footer">
       <div class="scene-map-note">
-        示意农场布局 · 非实际地理边界<br />{{
+        示意农场布局 · 非实际地理边界<br />展示光照 · 非实时天气<br />{{
           farm.demo ? "示例空间 / 演示数据" : "地块状态来自当前账号"
         }}
       </div>
@@ -211,9 +569,31 @@ onBeforeUnmount(() => {
         <button aria-label="缩小农场" @click="world?.zoom(1.16)">−</button
         ><button aria-label="放大农场" @click="world?.zoom(0.86)">＋</button
         ><span></span><button @click="world?.overhead()">俯视</button
+        ><button
+          :disabled="!fields.some((f) => f.key === selectedKey)"
+          @click="world?.select(selectedKey, true)"
+        >
+          聚焦地块</button
         ><button @click="world?.overview()">返回全景</button>
       </div>
-      <span class="scene-hint">拖动旋转 · 滚轮缩放 · 右键平移 · 点击靠近</span>
+      <div class="scene-hover-info" aria-live="polite">
+        {{
+          hoveredField
+            ? hoveredField.name +
+              " · " +
+              (hoveredField.virtual
+                ? "点击规划下一季"
+                : hoveredField.fallow
+                  ? "休耕中 · 点击查看"
+                  : hoveredField.crop + " · 点击查看")
+            : "移到田块上查看，点击后靠近"
+        }}
+      </div>
+      <span class="scene-hint">{{
+        expanded
+          ? "漫游中：拖动旋转 · 滚轮缩放 · 双指缩放旋转 · Esc 退出"
+          : "滚轮浏览页面 · Ctrl + 滚轮缩放 · 拖动旋转 · 触屏单指上下浏览，漫游中双指操作"
+      }}</span>
     </div>
     <div class="field-browser">
       <div v-if="preview" class="agent-preview-notice" role="status">
@@ -300,56 +680,6 @@ onBeforeUnmount(() => {
           下一组
         </button>
       </div>
-    </div>
-    <div v-if="vacant && !recommendation" class="scene-selection vacant-selection">
-      <div>
-        <span class="selection-eyebrow">PLAN SOMETHING NEW</span>
-        <h3>给下一季，留一点想象。</h3>
-        <p>
-          示意预留地尚未绑定真实地块。选择作物可查看外观，适种条件请交给助手进一步核实。
-        </p>
-        <div class="preview-crops" aria-label="空地种植预览">
-          <button
-            v-for="crop in ['番茄', '小麦', '玉米']"
-            :key="crop"
-            :aria-pressed="preview === crop"
-            @click="updatePreview(crop)"
-          >
-            {{ crop }}</button
-          ><button v-if="preview" @click="updatePreview('')">清空预览</button>
-        </div>
-        <small v-if="preview" class="preview-note"
-          >规划预览 · {{ preview }} · 尚未保存为种植记录</small
-        >
-      </div>
-      <button class="farm-action" @click="$emit('recommend', true)">
-        让助手推荐作物 ↗
-      </button>
-    </div>
-    <div v-else-if="!vacant && farm.selected" class="scene-selection">
-      <div>
-        <span class="selection-eyebrow"
-          >FIELD IN FOCUS /
-          {{ farm.selected.plotStatus === 1 ? "种植中" : "休耕中" }}</span
-        >
-        <h3>{{ farm.selected.plotCode }}</h3>
-        <p>
-          {{ farm.selected.plotArea }} 亩 <span>·</span>
-          {{ farm.selected.soilType || "土壤信息待补充" }} <span>·</span>
-          <em :class="{ attention: warningCount }">{{
-            warningCount ? `${warningCount} 条待关注预警` : "暂无未处理预警"
-          }}</em>
-        </p>
-      </div>
-      <button
-        v-if="farm.selected.plotStatus !== 1"
-        class="farm-action"
-        @click="$emit('recommend', false)"
-      >
-        推荐种植作物 ↗</button
-      ><button v-else class="farm-action" @click="$emit('analyze')">
-        让 Agent 分析 ↗
-      </button>
     </div>
   </div>
 </template>
