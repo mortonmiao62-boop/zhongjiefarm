@@ -11,7 +11,6 @@ import {
   onDeactivated,
 } from "vue";
 import { useFarmStore } from "../stores/farm";
-import { useRouter } from "vue-router";
 import { weatherSource } from "../utils/environment";
 import FarmLayerPanel from "./FarmLayerPanel.vue";
 import FarmEnvironmentPanel from "./FarmEnvironmentPanel.vue";
@@ -19,7 +18,6 @@ import type { FarmWorld, SceneField } from "./farmWorld";
 import type { PlantingPreview } from "../api/runs";
 import "./sunnyFarm.css";
 const farm = useFarmStore();
-const router = useRouter();
 const props = defineProps<{
   recommendation?: PlantingPreview;
   taskPhase?: string;
@@ -68,10 +66,6 @@ const planningPlots = computed(() =>
   farm.plots.filter((p) => p.plotStatus !== 1),
 );
 function changeLayer(value: typeof layer.value) {
-  if (value === "environment") {
-    void router.push("/data");
-    return;
-  }
   layer.value = value;
   detailsOpen.value = true;
   detailsExpanded.value = true;
@@ -204,14 +198,7 @@ async function init() {
     world.value.active(activated && !flat.value);
     world.value.motion(motion.value);
     world.value.explore(expanded.value);
-    if (
-      !props.focusKey &&
-      !props.recommendation &&
-      !sessionStorage.getItem("zhongjie-scene-intro")
-    ) {
-      world.value.intro();
-      sessionStorage.setItem("zhongjie-scene-intro", "1");
-    }
+    if (!props.recommendation) world.value.intro();
   } catch {
     error.value = "当前设备未能加载三维场景，可以使用平面列表查看地块。";
   } finally {
@@ -416,6 +403,9 @@ onBeforeUnmount(() => {
       }"
     >
       <div class="farm-viewport" :class="{ hidden: flat }">
+        <div class="scene-gesture" aria-hidden="true">
+          ↔ 拖动旋转 · 点击田块
+        </div>
         <div class="scene-sun" aria-hidden="true"></div>
         <div ref="stage" class="three-stage" :aria-busy="loading"></div>
         <div v-if="loading" class="scene-fallback" role="status">
@@ -563,6 +553,7 @@ onBeforeUnmount(() => {
 
           <FarmEnvironmentPanel
             v-if="layer === 'environment' && !vacant && farm.selected"
+            compact
           />
           <section
             v-if="layer === 'crop' && !vacant && farm.selected"

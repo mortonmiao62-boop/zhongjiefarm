@@ -10,6 +10,13 @@ const host = ref<HTMLElement>(),
   route = useRoute(),
   router = useRouter();
 const registering = computed(() => route.path === "/register");
+const animated = ref(true),
+  backgroundReady = ref(false);
+function toggleBackground() {
+  animated.value = !animated.value;
+  world?.motion(animated.value);
+  world?.ambient(animated.value);
+}
 let world: FarmWorld | undefined,
   disposed = false;
 watch(
@@ -48,6 +55,8 @@ onMounted(async () => {
     ]);
     world.lighting("sunset");
     world.intro();
+    world.ambient(true);
+    backgroundReady.value = true;
   } catch {
     world?.dispose();
     world = undefined;
@@ -60,6 +69,14 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="login-page">
+    <button
+      v-if="backgroundReady"
+      class="background-motion"
+      :aria-pressed="animated"
+      @click="toggleBackground"
+    >
+      {{ animated ? "暂停动效" : "开启动效" }}
+    </button>
     <div class="login-landscape" aria-hidden="true">
       <div class="landscape-sun"></div>
       <div ref="host" class="login-world"></div>
@@ -115,12 +132,25 @@ onBeforeUnmount(() => {
 </template>
 <style scoped>
 .login-page {
+  position: relative;
   min-height: 100svh;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 460px;
   background: #edf0df;
   color: #254c3e;
   overflow: hidden;
+}
+.background-motion {
+  position: absolute;
+  left: 28px;
+  top: 24px;
+  z-index: 3;
+  border: 1px solid #66837055;
+  border-radius: 24px;
+  background: #fff9;
+  padding: 10px 16px;
+  color: #345846;
+  cursor: pointer;
 }
 .login-landscape {
   position: relative;

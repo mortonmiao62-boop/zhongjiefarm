@@ -19,6 +19,7 @@ export interface FarmWorld {
   lighting(value: "day" | "sunset"): void;
   overview(): void;
   intro(): void;
+  ambient(value: boolean): void;
   overhead(): void;
   zoom(factor: number): void;
   preview(crop: string, key?: number): void;
@@ -456,7 +457,10 @@ export function createFarmWorld(
   camera.position.copy(defaultPosition());
   controls.target.set(0, 0, 0);
   controls.update();
+  let tourUntil = 0;
   function fly(position: T.Vector3, target: T.Vector3) {
+    controls.autoRotate = false;
+    tourUntil = 0;
     flight = { position, target };
   }
   const raycaster = new T.Raycaster(),
@@ -465,6 +469,8 @@ export function createFarmWorld(
     moved = false;
   const pointers = new Set<number>();
   function pointerDown(e: PointerEvent) {
+    controls.autoRotate = false;
+    tourUntil = 0;
     pointers.add(e.pointerId);
     down.set(e.clientX, e.clientY);
     moved = pointers.size > 1;
@@ -554,6 +560,10 @@ export function createFarmWorld(
     const dt = Math.min((now - previous) / 1000, 0.06);
     previous = now;
     if (moving) elapsed += dt;
+    if (tourUntil && now >= tourUntil) {
+      controls.autoRotate = false;
+      tourUntil = 0;
+    }
     if (flight) {
       camera.position.lerp(flight.position, moving ? 0.12 : 1);
       controls.target.lerp(flight.target, moving ? 0.12 : 1);
@@ -632,18 +642,23 @@ export function createFarmWorld(
     },
     intro() {
       if (!moving) return;
-      camera.position
-        .copy(defaultPosition())
-        .applyAxisAngle(new T.Vector3(0, 1, 0), 0.45)
-        .multiplyScalar(1.18);
-      controls.target.set(0, 0, 0);
-      controls.update();
-      fly(defaultPosition(), new T.Vector3());
+      flight = undefined;
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 3;
+      tourUntil = performance.now() + 4500;
+    },
+    ambient(value) {
+      tourUntil = 0;
+      flight = undefined;
+      controls.autoRotate = value;
+      controls.autoRotateSpeed = 0.9;
     },
     overhead() {
       fly(new T.Vector3(0, 44, 0.5), new T.Vector3());
     },
     zoom(factor) {
+      controls.autoRotate = false;
+      tourUntil = 0;
       flight = undefined;
       camera.position
         .sub(controls.target)
@@ -666,6 +681,10 @@ export function createFarmWorld(
     },
     motion(value) {
       moving = value;
+      if (!value) {
+        controls.autoRotate = false;
+        tourUntil = 0;
+      }
     },
     explore(value) {
       exploring = value;

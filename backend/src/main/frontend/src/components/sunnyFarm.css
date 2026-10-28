@@ -857,6 +857,41 @@
   }
 }
 
+.scene-gesture {
+  position: absolute;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  pointer-events: none;
+  white-space: nowrap;
+  background: #244d3edb;
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 30px;
+  font-size: 13px;
+  animation: gesture-intro 5s both;
+}
+@keyframes gesture-intro {
+  0% {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  15%,
+  75% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene-gesture {
+    animation: none;
+  }
+}
 .scene-quick-data {
   display: grid;
   grid-template-columns: 1fr 1fr;

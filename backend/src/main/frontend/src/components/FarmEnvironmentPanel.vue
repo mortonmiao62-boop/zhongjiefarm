@@ -9,6 +9,7 @@ import {
   observationAge,
 } from "../utils/environment";
 const farm = useFarmStore();
+defineProps<{ compact?: boolean }>();
 const reading = computed(() => farm.latest);
 function readingValue(value: unknown, unit: string) {
   return value != null && Number.isFinite(Number(value))
@@ -64,7 +65,7 @@ function readingValue(value: unknown, unit: string) {
       >记录时间：{{ reading?.simTime?.replace("T", " ") || "暂无记录" }}</small
     >
   </section>
-  <div v-if="farm.readings.length" class="field-history-chart">
+  <div v-if="!compact && farm.readings.length" class="field-history-chart">
     <EnvironmentChart :readings="farm.readings" />
   </div>
 </template>
