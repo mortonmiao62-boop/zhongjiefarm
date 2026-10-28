@@ -12,6 +12,8 @@ import java.util.Date;
  */
 @Data
 public class WarnRecord {
+    private String environmentSource;
+    private Date observedAt;
     /** 预警ID */
     private Long warnId;
     /** 地块ID */

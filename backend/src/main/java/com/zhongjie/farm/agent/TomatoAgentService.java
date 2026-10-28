@@ -432,10 +432,14 @@ public class TomatoAgentService {
         List<SimWeather> recent = rows == null ? Collections.emptyList() : rows.stream()
             .filter(w -> w.getSimTime() != null && w.getSimTime().getTime() >= since && w.getSimTime().getTime() <= now)
             .sorted(Comparator.comparing(SimWeather::getSimTime)).collect(Collectors.toList());
-        DoubleSummaryStatistics temp = recent.stream().filter(w -> w.getTemperature() != null).mapToDouble(w -> w.getTemperature().doubleValue()).summaryStatistics();
+        DoubleSummaryStatistics temp = recent.stream().filter(w -> WeatherEvidence.usable(w,"temperature") && w.getTemperature() != null).mapToDouble(w -> w.getTemperature().doubleValue()).summaryStatistics();
+        Map<String,Long> sourceCounts=recent.stream().collect(Collectors.groupingBy(w->w.getDataSource()==null?"legacy_unknown":w.getDataSource(),Collectors.counting()));
+        SimWeather latest=recent.stream().max(Comparator.comparing(w->w.getCreateTime()==null?w.getSimTime():w.getCreateTime())).orElse(null);
+        boolean currentAvailable=latest!=null&&latest.getSimTime().getTime()>=now-3*3600000L&&(WeatherEvidence.usable(latest,"temperature")||WeatherEvidence.usable(latest,"humidity"));
         Object out = map("windowHours", 24, "sampleCount", recent.size(), "temperatureSampleCount", temp.getCount(), "temperatureUnit", "°C", "temperatureMin", temp.getCount() == 0 ? null : temp.getMin(),
-            "temperatureMax", temp.getCount() == 0 ? null : temp.getMax(), "latest", recent.isEmpty() ? null : recent.get(recent.size()-1),
-            "dataSource", "sim_weather 混合模拟/外部天气，缺少逐条来源标记，不能视为田间传感器实测", "limitation", "空气湿度不等于土壤水分；无记录不代表正常，不推断灌溉量");
+            "temperatureMax", temp.getCount() == 0 ? null : temp.getMax(), "latest", latest,"currentWeatherAvailable",currentAvailable,
+            "sourceCounts",sourceCounts,"excludedTemperatureSamples",recent.size()-temp.getCount(),
+            "dataSource", "逐条来源已标注；温度范围仅统计具有有效观测时间的天气接口值，排除模拟、缺失和历史未核实记录；不是田间传感器实测", "limitation", "空气湿度不等于土壤水分；缺失降雨不等于零；无记录不代表正常，不推断灌溉量或干旱洪涝");
         addEvidence(r, "ENV", "environment", "近 24 小时环境分析", "sim_weather · 非田间实测", null, encode(out), "按时间过滤，最多读取最近 200 条记录"); return out;
     }
     private Object retrieve(AgentRun r, String query) {

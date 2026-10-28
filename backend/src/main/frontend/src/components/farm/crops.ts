@@ -81,6 +81,84 @@ export function buildCrops(
     }
     mesh(prototype, sphere, "#edcb67", 0.11, 0.85, 0.08, 0.1, 0.26, 0.1);
     mesh(prototype, cone, "#ddc380", 0, 1.5, 0, 0.1, 0.3, 0.1);
+  } else if (tomato) {
+    // Upright, staked tomato vines: open leaves keep the fruit clusters visible.
+    mesh(prototype, cylinder, "#ad885e", 0.2, 0.7, -0.05, 0.025, 1.4, 0.025);
+    mesh(prototype, cylinder, "#40793a", 0, 0.65, 0, 0.035, 1.25, 0.035);
+    for (let j = 0; j < 5; j++) {
+      const side = j % 2 ? -1 : 1,
+        y = 0.36 + j * 0.18;
+      const branch = mesh(
+        prototype,
+        cylinder,
+        "#528246",
+        side * 0.13,
+        y,
+        0,
+        0.018,
+        0.34,
+        0.018,
+      );
+      branch.rotation.z = -side * 0.95;
+      for (let k = 0; k < 2; k++) {
+        const leaf = mesh(
+          prototype,
+          sphere,
+          k ? "#639a46" : "#3b793d",
+          side * (0.24 + k * 0.09),
+          y + 0.1,
+          k ? -0.12 : 0.12,
+          0.17,
+          0.035,
+          0.085,
+        );
+        leaf.rotation.z = side * 0.3;
+      }
+    }
+    const fruits = [
+      [-0.21, 0.48, 0.21],
+      [0.14, 0.68, 0.22],
+      [-0.12, 0.85, 0.22],
+      [0.24, 0.44, 0.04],
+    ];
+    fruits.forEach(([x, y, z], i) => {
+      mesh(
+        prototype,
+        sphere,
+        i === 3 ? "#ed9240" : "#e34429",
+        x!,
+        y!,
+        z!,
+        0.16,
+        0.14,
+        0.155,
+      );
+      mesh(
+        prototype,
+        cylinder,
+        "#427a35",
+        x!,
+        y! + 0.16,
+        z!,
+        0.018,
+        0.07,
+        0.018,
+      );
+      for (let k = 0; k < 3; k++) {
+        const sepal = mesh(
+          prototype,
+          sphere,
+          "#3e7938",
+          x!,
+          y! + 0.13,
+          z!,
+          0.09,
+          0.012,
+          0.022,
+        );
+        sepal.rotation.y = (k * Math.PI) / 3;
+      }
+    });
   } else {
     for (let j = 0; j < 3; j++)
       mesh(
@@ -94,15 +172,11 @@ export function buildCrops(
         0.24,
         0.26,
       );
-    if (tomato) {
-      mesh(prototype, cylinder, "#bda478", 0.16, 0.65, 0, 0.025, 1.25, 0.025);
-      mesh(prototype, sphere, "#dd7657", -0.15, 0.45, 0.2, 0.115, 0.12, 0.115);
-      mesh(prototype, sphere, "#e8a14a", 0.15, 0.65, -0.18, 0.1, 0.1, 0.1);
-    }
   }
   const dummy = new T.Object3D(),
     group = new T.Group();
   parent.add(group);
+  group.userData.cropType = type;
   cropGroups.push(group);
   prototype.updateMatrixWorld(true);
   prototype.children.forEach((child) => {

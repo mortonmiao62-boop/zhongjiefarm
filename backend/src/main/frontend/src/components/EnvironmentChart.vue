@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, ref, watch } from "vue";
 import type { Reading } from "../stores/farm";
+import { metricSource } from "../utils/environment";
 const props = defineProps<{ readings: Reading[] }>();
 const gradientId = `environment-fill-${getCurrentInstance()!.uid}`;
 const metric = ref<"temperature" | "humidity">("temperature");
@@ -30,15 +31,14 @@ const activePoint = computed(() =>
 );
 function inspect(e: PointerEvent) {
   const rect = (e.currentTarget as SVGElement).getBoundingClientRect();
-  cursor.value = Math.max(
+  const x = ((e.clientX - rect.left) / rect.width) * 660;
+  const coordinates = points.value
+    .split(" ")
+    .map((point) => Number(point.split(",")[0]));
+  cursor.value = coordinates.reduce(
+    (best, value, index) =>
+      Math.abs(value - x) < Math.abs(coordinates[best] - x) ? index : best,
     0,
-    Math.min(
-      values.value.length - 1,
-      Math.round(
-        ((((e.clientX - rect.left) / rect.width) * 660 - 42) / 590) *
-          (values.value.length - 1),
-      ),
-    ),
   );
 }
 const values = computed(() =>
@@ -60,10 +60,39 @@ const points = computed(() =>
   values.value
     .map(
       (value, i) =>
-        `${42 + (i / Math.max(1, values.value.length - 1)) * 590},${151 - ((value - low.value) / (high.value - low.value || 1)) * 117}`,
+        `${42 + (props.readings.indexOf(samples.value[i]) / Math.max(1, props.readings.length - 1)) * 590},${151 - ((value - low.value) / (high.value - low.value || 1)) * 117}`,
     )
     .join(" "),
 );
+const segments = computed(() => {
+  const result: string[] = [];
+  let group: string[] = [],
+    previous: Reading | undefined;
+  props.readings.forEach((row) => {
+    const index = samples.value.indexOf(row),
+      point = points.value.split(" ")[index];
+    if (index < 0) {
+      if (group.length) result.push(group.join(" "));
+      group = [];
+      previous = undefined;
+      return;
+    }
+    if (
+      previous &&
+      (metricSource(previous, metric.value) !==
+        metricSource(row, metric.value) ||
+        new Date(row.simTime).getTime() - new Date(previous.simTime).getTime() >
+          14400000)
+    ) {
+      if (group.length) result.push(group.join(" "));
+      group = [];
+    }
+    group.push(point);
+    previous = row;
+  });
+  if (group.length) result.push(group.join(" "));
+  return result;
+});
 const times = computed(() =>
   [
     samples.value[0]?.simTime,
@@ -130,15 +159,12 @@ const times = computed(() =>
         }}{{ metric === "temperature" ? "°" : "%" }}
       </text>
     </g>
-    <polygon
-      :points="`42,151 ${points} 632,151`"
-      :fill="`url(#${gradientId})`"
-    />
     <polyline
-      :key="metric + points"
+      v-for="(segment, index) in segments"
+      :key="metric + segment + index"
       class="animated-trend"
       pathLength="1"
-      :points="points"
+      :points="segment"
       fill="none"
       :stroke="color"
       stroke-width="2.5"
@@ -184,7 +210,7 @@ const times = computed(() =>
   </svg>
   <div v-if="values.length" class="chart-inspector">
     <span
-      >{{ cursor === null ? "最新记录" : "查看记录" }} ·
+      >{{ cursor === null ? "最近有值记录" : "查看记录" }} ·
       {{ samples[activeIndex]?.simTime?.replace("T", " ") }}</span
     >
     <strong :style="{ color }"
@@ -200,7 +226,10 @@ const times = computed(() =>
       :value="activeIndex"
       @input="cursor = Number(($event.target as HTMLInputElement).value)"
     />
-    <small>滑动查看历史 · 动画仅为展示，不代表实时采集</small>
+    <small
+      >{{ metricSource(samples[activeIndex], metric) }} ·
+      滑动查看历史；缺失区间不连线，动画不代表实时采集</small
+    >
   </div>
   <div v-else class="quiet-empty">暂无环境记录</div>
 </template>

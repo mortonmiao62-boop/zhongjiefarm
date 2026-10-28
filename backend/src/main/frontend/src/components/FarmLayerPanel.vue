@@ -45,6 +45,18 @@ const planningPlots = computed(() =>
       <p>选择田块查看采样时间、环境指标与历史趋势。空地没有环境记录。</p>
     </template>
     <template v-else-if="props.layer === 'warning'">
+      <p>
+        {{
+          farm.demo
+            ? "演示提示，不代表真实风险"
+            : "区域气象阈值参考，不等于田间灾害判定"
+        }}
+      </p>
+      <p v-if="farm.unverifiedWarnings.length">
+        {{
+          farm.unverifiedWarnings.length
+        }}条历史或来源未核实的提示已保留，不计入当前实时提醒。
+      </p>
       <h4>
         {{ farm.pending.length }} 条待关注 · {{ warningPlots.length }} 块地
       </h4>

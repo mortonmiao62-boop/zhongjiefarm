@@ -5,6 +5,8 @@
 
     <resultMap id="warnMap" type="com.zhongjie.farm.entity.WarnRecord">
         <id column="warn_id" property="warnId"/>
+        <result column="environment_source" property="environmentSource"/>
+        <result column="observed_at" property="observedAt"/>
         <result column="plot_id" property="plotId"/>
         <result column="crop_id" property="cropId"/>
         <result column="weather_id" property="weatherId"/>
@@ -20,32 +22,33 @@
     </resultMap>
 
     <select id="selectById" resultMap="warnMap">
-        SELECT * FROM warn_record WHERE warn_id = #{warnId}
+        SELECT w.*, s.data_source AS environment_source, s.sim_time AS observed_at FROM warn_record w LEFT JOIN sim_weather s ON s.weather_id=w.weather_id WHERE w.warn_id = #{warnId}
     </select>
 
     <select id="selectPage" resultMap="warnMap">
-        SELECT * FROM warn_record
+        SELECT w.*, s.data_source AS environment_source, s.sim_time AS observed_at FROM warn_record w LEFT JOIN sim_weather s ON s.weather_id=w.weather_id
         <where>
-            <if test="plotId != null">AND plot_id = #{plotId}</if>
-            <if test="warnKind != null and warnKind != ''">AND warn_kind = #{warnKind}</if>
-            <if test="dealFlag != null">AND deal_flag = #{dealFlag}</if>
+            <if test="plotId != null">AND w.plot_id = #{plotId}</if>
+            <if test="warnKind != null and warnKind != ''">AND w.warn_kind = #{warnKind}</if>
+            <if test="dealFlag != null">AND w.deal_flag = #{dealFlag}</if>
         </where>
-        ORDER BY create_time DESC
+        ORDER BY w.create_time DESC
     </select>
 
     <select id="selectByPlotIds" resultMap="warnMap">
-        SELECT * FROM warn_record
-        WHERE plot_id IN
+        SELECT w.*, s.data_source AS environment_source, s.sim_time AS observed_at FROM warn_record w LEFT JOIN sim_weather s ON s.weather_id=w.weather_id
+        WHERE w.plot_id IN
         <foreach collection="plotIdArr" item="pid" open="(" separator="," close=")">
             #{pid}
         </foreach>
-        ORDER BY create_time DESC
+        ORDER BY w.create_time DESC
     </select>
 
     <select id="selectUnhandledCount" resultType="int">
-        SELECT COUNT(*) FROM warn_record
-        WHERE deal_flag = 0
-        AND plot_id IN
+        SELECT COUNT(*) FROM warn_record w JOIN sim_weather s ON s.weather_id=w.weather_id
+        WHERE w.deal_flag = 0 AND s.data_source='weather_api' AND w.warn_kind LIKE '%（参考）'
+        AND s.sim_time BETWEEN TIMESTAMPADD(HOUR,-3,CURRENT_TIMESTAMP) AND TIMESTAMPADD(MINUTE,5,CURRENT_TIMESTAMP)
+        AND w.plot_id IN
         <foreach collection="plotIdArr" item="pid" open="(" separator="," close=")">
             #{pid}
         </foreach>

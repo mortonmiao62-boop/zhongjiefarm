@@ -1,0 +1,40 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const base=process.env.PREVIEW_URL||'http://127.0.0.1:5185/ai/';
+(async()=>{
+ const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});let authenticated=false;const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));const ok=farmData=>({status:200,contentType:'application/json',body:JSON.stringify({code:200,farmData})});
+  const farmer={farmerId:7,farmerName:'测试农户'};const check=(name,pass)=>{assert.ok(pass,name);console.log('PASS',name)};
+  await page.route('**/wxapi/farmer/me',r=>r.fulfill(authenticated?ok(farmer):{status:401,contentType:'application/json',body:'{"code":401}'}));
+  await page.route('**/wxapi/farmer/login',r=>{authenticated=true;return r.fulfill(ok(farmer));});
+  await page.route('**/wxapi/farmer/logout',r=>{authenticated=false;return r.fulfill(ok(null));});
+  await page.route('**/wxapi/plot/my/7',r=>r.fulfill(ok([{plotId:71,plotCode:'番茄一号田',cropId:4,plotArea:2,plotStatus:1,soilType:'壤土'}])));
+  await page.route('**/web/crop/all',r=>r.fulfill(ok([{cropId:4,cropName:'番茄'}])));
+  await page.route('**/wxapi/warn/my/7',r=>r.fulfill(ok([])));
+  await page.route('**/wxapi/sim/trend/**',r=>r.fulfill(ok([{simTime:new Date().toISOString(),temperature:22,humidity:60,dataSource:'weather_api',sourceInfo:'{"timeVerified":true,"temperature":"weather_api","humidity":"weather_api"}'}])));
+  await page.route('**/web/ai/runs**',r=>r.fulfill(ok([])));
+  const output=path.resolve(__dirname,'../../../../target/ui-login-home');fs.mkdirSync(output,{recursive:true});
+  await page.goto(base+'#/data');await page.getByRole('heading',{name:'回到你的农田'}).waitFor();
+  check('Unauthenticated deep link opens login without workspace',await page.locator('.sidebar').count()===0);
+  await page.locator('.login-world canvas').waitFor();check('Desktop login renders a 3D background',true);
+  await page.screenshot({path:path.join(output,'login.png')});
+  await page.getByLabel('手机号').fill('13800000000');await page.getByLabel('密码',{exact:true}).fill('test-only');await page.getByRole('button',{name:'登录',exact:true}).click();
+  await page.locator('.farm-data').waitFor();check('Login resumes the requested data page',page.url().endsWith('#/data'));
+  await page.locator('.main-nav').getByRole('link',{name:'我的农田',exact:true}).click();await page.locator('.three-stage canvas').waitFor();await page.locator('.scene-fallback').waitFor({state:'hidden'});
+  check('Home removes lower chart and promotional cards',await page.locator('.field-detail-section,.daily-brief,.next-steps').count()===0);
+  check('Desktop has a compact field inspector',await page.locator('.field-details').isVisible());
+  await page.getByRole('button',{name:'选择番茄一号田',exact:true}).click();await page.waitForTimeout(1000);await page.screenshot({path:path.join(output,'home.png')});
+  await page.reload();await page.locator('.three-stage canvas').waitFor();check('Existing session bypasses login',await page.locator('.login-card').count()===0);
+  await page.setViewportSize({width:390,height:844});check('Mobile home has no horizontal overflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.getByRole('button',{name:'打开导航'}).click();await page.getByRole('button',{name:/退出登录/}).click();await page.locator('.login-card').waitFor();
+  check('Logout clears server session and returns to login',!authenticated);
+  check('Mobile login uses lightweight static background',await page.locator('.login-world canvas').count()===0);
+  check('Mobile login fits the screen',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.goto(base+'#/');await page.locator('.login-card').waitFor();check('Protected homepage stays protected after logout',page.url().includes('/login'));
+  check('No browser runtime errors',errors.length===0);
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

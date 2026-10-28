@@ -143,11 +143,14 @@ class TomatoAgentServiceTest {
     @Test void trendUsesActualTimeWindowAndMarksDataSource() throws Exception {
         SimWeather old=new SimWeather();old.setSimTime(new Date(System.currentTimeMillis()-90000000L));old.setTemperature(new BigDecimal("99"));
         SimWeather now=new SimWeather();now.setSimTime(new Date());now.setTemperature(new BigDecimal("23"));
-        when(weather.fetchByPlotId(1L,200)).thenReturn(Arrays.asList(old,now));
+        now.setDataSource("weather_api");now.setSourceInfo("{\"temperature\":\"weather_api\",\"timeVerified\":true}");
+        SimWeather simulated=new SimWeather();simulated.setSimTime(new Date());simulated.setTemperature(new BigDecimal("50"));simulated.setDataSource("simulated");
+        SimWeather legacy=new SimWeather();legacy.setSimTime(new Date());legacy.setTemperature(new BigDecimal("60"));
+        when(weather.fetchByPlotId(1L,200)).thenReturn(Arrays.asList(old,now,simulated,legacy));
         when(model.chat(anyList(),anyList())).thenReturn(json.readTree(tool("analyze_environment_trend","{}")),json.readTree(response("环境是模拟数据")));
         AgentRun r=await(agent.start(7L,request()).id);
         String text=r.evidence.stream().filter(e->e.id.equals("ENV")).findFirst().get().text;
-        assertEquals(1,json.readTree(text).path("sampleCount").asInt());assertEquals(23,json.readTree(text).path("temperatureMax").asInt());assertTrue(text.contains("非") || text.contains("模拟"));
+        assertEquals(3,json.readTree(text).path("sampleCount").asInt());assertEquals(23,json.readTree(text).path("temperatureMax").asInt());assertEquals(2,json.readTree(text).path("excludedTemperatureSamples").asInt());assertTrue(text.contains("非") || text.contains("模拟"));
     }
     @Test void savedFieldConditionsBecomeContextInsteadOfRepeatedMissingQuestions() throws Exception {
         GrowthRecord record=new GrowthRecord();record.setRecordId(1L);record.setCropId(4L);record.setStage(FieldConditions.RECORD_STAGE);record.setOperator("农户自报#7");

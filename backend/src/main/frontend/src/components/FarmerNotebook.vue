@@ -5,8 +5,16 @@ import { http } from "../api/client";
 import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
 import type { AgentRun } from "../api/runs";
-const props = defineProps<{ disabled?: boolean }>();
-const emit = defineEmits<{ (e: "continue", runId: string): void }>();
+const props = defineProps<{
+  disabled?: boolean;
+  standalone?: boolean;
+  section?: "profile" | "record" | "history";
+  createNew?: boolean;
+}>();
+const emit = defineEmits<{
+  (e: "continue", runId: string): void;
+  (e: "field-saved", id: number): void;
+}>();
 const linkedAdvice = ref<{
   runId: string;
   actionIndex: number;
@@ -34,21 +42,22 @@ function openForAdvice(run: AgentRun, index: number) {
   savedAdvice.value = "";
   openNotebook();
 }
-const notebook = ref<HTMLDetailsElement>();
+const notebook = ref<HTMLElement>();
 const editingField = ref(false),
   confirmCropChange = ref(false),
   correcting = ref<number | null>(null),
   correction = ref("");
 function openNotebook() {
   if (notebook.value) {
-    notebook.value.open = true;
+    if (notebook.value instanceof HTMLDetailsElement)
+      notebook.value.open = true;
     notebook.value.scrollIntoView({ block: "center" });
     notebook.value
       .querySelector<HTMLTextAreaElement>("textarea")
       ?.focus({ preventScroll: true });
   }
 }
-defineExpose({ open: openNotebook, openForAdvice });
+defineExpose({ open: openNotebook, openForAdvice, refreshHistory });
 const farm = useFarmStore(),
   user = useUserStore();
 const records = ref<
@@ -194,11 +203,15 @@ async function createField() {
     const id = wasEditing ? selected! : response;
     await farm.load();
     await farm.select(id);
-    name.value = "";
-    soil.value = "";
+    if (props.standalone) editField();
+    else {
+      name.value = "";
+      soil.value = "";
+    }
     message.value = wasEditing
       ? "地块信息已更新，旧任务保留原分析。"
       : "地块已登记，可填写农事记录或开始提问。";
+    emit("field-saved", id);
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -214,6 +227,20 @@ function editField() {
   crop.value = farm.selected.cropId ? String(farm.selected.cropId) : "";
   confirmCropChange.value = false;
 }
+watch(
+  [() => props.section, () => props.createNew, () => farm.selectedId],
+  () => {
+    if (!props.standalone || props.section !== "profile") return;
+    if (props.createNew || !farm.selected) {
+      editingField.value = false;
+      name.value = "";
+      soil.value = "";
+      area.value = 1;
+      crop.value = "";
+    } else if (!editingField.value) editField();
+  },
+  { immediate: true },
+);
 async function saveCorrection() {
   if (
     busy.value ||
@@ -239,9 +266,23 @@ async function saveCorrection() {
 }
 </script>
 <template>
-  <details ref="notebook" class="farmer-notebook">
-    <summary>我的地块与农事记录</summary>
-    <p>
+  <component
+    :is="props.standalone ? 'section' : 'details'"
+    ref="notebook"
+    class="farmer-notebook"
+    :class="{ 'standalone-notebook': props.standalone }"
+  >
+    <summary v-if="!props.standalone">我的地块与农事记录</summary>
+    <p v-if="props.standalone">
+      {{
+        props.section === "record"
+          ? "记录实际操作与观察；还没有做的事，也可以如实说明。"
+          : props.section === "history"
+            ? "按时间回看农事和资料变化。补充更正会保留原记录。"
+            : "维护田块资料和已确认的种植条件，供下次分析读取。"
+      }}
+    </p>
+    <p v-else>
       助手会读取你的地块登记与已填写的农事记录，包含旧项目中的历史记录。未填写不代表没有做过。环境记录可能为模拟数据，不能当作土壤实测。
     </p>
     <p v-if="!user.farmer">登录后可登记自己的地块和日常农事。</p>
@@ -249,10 +290,12 @@ async function saveCorrection() {
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
       <p v-if="message" role="status">{{ message }}</p>
       <FieldConditionsForm
-        v-if="farm.selectedId != null"
+        v-if="farm.selectedId != null && !props.createNew"
+        v-show="!props.standalone || props.section === 'profile'"
         :key="`${user.farmer.farmerId}-${farm.selectedId}-${farm.selected?.cropId ?? 'idle'}`"
         :plot-id="farm.selectedId"
         :disabled="props.disabled"
+        :expanded="props.standalone"
         @saved="refreshHistory"
       />
       <button
@@ -264,7 +307,12 @@ async function saveCorrection() {
       >
         带着这条记录继续提问
       </button>
-      <form v-if="farm.selected" @submit.prevent="saveRecord">
+      <form
+        v-if="
+          farm.selected && (!props.standalone || props.section === 'record')
+        "
+        @submit.prevent="saveRecord"
+      >
         <h4>记一笔 · {{ farm.selected.plotCode }}</h4>
         <aside v-if="linkedAdvice" class="linked-advice">
           <b>关联建议 · 第{{ linkedAdvice.actionIndex + 1 }}步</b>
@@ -315,7 +363,13 @@ async function saveCorrection() {
           保存农事记录
         </button>
       </form>
-      <details v-if="farm.selected" class="notebook-history">
+      <details
+        v-if="
+          farm.selected && (!props.standalone || props.section === 'history')
+        "
+        :open="props.standalone"
+        class="notebook-history"
+      >
         <summary>查看已填写记录（{{ records.length }}）</summary>
         <label
           >筛选农事时间线<select
@@ -398,10 +452,13 @@ async function saveCorrection() {
           再看20条记录
         </button>
       </details>
-      <details>
+      <details
+        v-if="!props.standalone || props.section === 'profile'"
+        :open="props.standalone"
+      >
         <summary>登记或更正地块资料</summary>
         <button
-          v-if="farm.selected && !editingField"
+          v-if="!props.standalone && farm.selected && !editingField"
           class="text-link"
           :disabled="busy || props.disabled"
           @click="editField"
@@ -448,7 +505,7 @@ async function saveCorrection() {
             {{ editingField ? "保存地块更正" : "保存地块" }}
           </button>
           <button
-            v-if="editingField"
+            v-if="editingField && !props.standalone"
             type="button"
             @click="
               editingField = false;
@@ -463,7 +520,7 @@ async function saveCorrection() {
         </form>
       </details>
     </template>
-  </details>
+  </component>
 </template>
 <style scoped>
 .farmer-notebook {
@@ -473,6 +530,49 @@ async function saveCorrection() {
   border-radius: 10px;
   background: #f8fbf5;
   font-size: 12px;
+}
+.standalone-notebook {
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  margin: 0;
+  padding: 24px;
+  background: #fffdf8;
+  border-radius: 16px;
+}
+.standalone-notebook p {
+  font-size: 13px;
+}
+.standalone-notebook small {
+  font-size: 12px;
+}
+.standalone-notebook form {
+  gap: 16px;
+}
+.standalone-notebook input,
+.standalone-notebook textarea,
+.standalone-notebook select {
+  padding: 12px;
+  font-size: 15px;
+}
+.standalone-notebook input[type="checkbox"] {
+  width: auto;
+}
+.standalone-notebook article {
+  padding: 18px 0;
+}
+.standalone-notebook > .field-conditions {
+  order: 2;
+}
+.standalone-notebook > details:not(.field-conditions) {
+  order: 1;
+}
+@media (max-width: 600px) {
+  .standalone-notebook {
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+  }
 }
 summary {
   cursor: pointer;

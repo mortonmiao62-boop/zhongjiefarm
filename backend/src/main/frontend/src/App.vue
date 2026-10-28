@@ -1,53 +1,53 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { computed, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useUserStore } from "./stores/user";
 import { useFarmStore } from "./stores/farm";
+import { http } from "./api/client";
 import Icon from "./components/Icon.vue";
-import LoginForm from "./components/LoginForm.vue";
-const user = useUserStore(),
-  farm = useFarmStore(),
-  route = useRoute();
+const route = useRoute(),
+  router = useRouter(),
+  user = useUserStore(),
+  farm = useFarmStore();
 const menuOpen = ref(false),
-  loginDialog = ref<HTMLDialogElement | null>(null);
-const title = computed(() =>
-  route.path === "/assistant"
-    ? "农事助手"
-    : route.path === "/diagnose"
-      ? "作物诊室"
-      : "农田概览",
+  logoutError = ref("");
+const links = [
+  { path: "/", label: "我的农田", icon: "grid" },
+  { path: "/assistant", label: "农事助手", icon: "spark" },
+  { path: "/data", label: "农田数据", icon: "temp" },
+  { path: "/fields", label: "农事记录", icon: "leaf" },
+  { path: "/diagnose", label: "拍照问诊", icon: "camera" },
+];
+const title = computed(
+  () => links.find((l) => l.path === route.path)?.label || "种界",
 );
-const date = new Intl.DateTimeFormat("zh-CN", {
-  month: "long",
-  day: "numeric",
-  weekday: "long",
-  timeZone: "Asia/Shanghai",
-}).format(new Date());
-function openLogin() {
-  loginDialog.value?.showModal();
-  nextTick(() => loginDialog.value?.querySelector("input")?.focus());
-}
 watch(
-  () => user.farmer,
-  async () => {
-    loginDialog.value?.close();
-    if (user.checked) await farm.load();
+  () => user.farmer?.farmerId,
+  (id) => {
+    if (id) void farm.load();
   },
+  { immediate: true },
 );
 watch(
   () => route.path,
   () => {
     menuOpen.value = false;
-    document.title = `${title.value} · 种界 Zhongjie`;
+    document.title = title.value + " · 种界";
   },
 );
-onMounted(async () => {
-  await user.fetchMe();
-  if (!user.farmer) await farm.load();
-});
+async function logout() {
+  try {
+    await http.post("/wxapi/farmer/logout");
+    user.logout();
+    await router.replace("/login");
+  } catch {
+    logoutError.value = "退出失败，请重试";
+  }
+}
 </script>
 <template>
-  <div class="workspace" :data-page="route.name">
+  <router-view v-if="route.path === '/login'" />
+  <div v-else-if="user.farmer" class="workspace" :data-page="route.name">
     <button
       v-if="menuOpen"
       class="sidebar-scrim"
@@ -57,48 +57,27 @@ onMounted(async () => {
     <aside class="sidebar" :class="{ open: menuOpen }">
       <router-link to="/" class="brand"
         ><span class="brand-symbol"><Icon name="leaf" :size="27" /></span
-        ><span>种界<small>ZHONGJIE</small></span
-        ><span class="brand-period">®</span></router-link
+        ><span>种界<small>ZHONGJIE</small></span></router-link
       >
-      <div class="workspace-label">
-        <span class="mini-dot"></span> 我的农事空间 <span>01</span>
-      </div>
-      <div class="nav-label">工作台 <span>WORKSPACE</span></div>
       <nav class="main-nav" aria-label="主要导航">
-        <router-link to="/" :class="{ current: route.path === '/' }"
-          ><Icon name="grid" /><span>农田概览</span
-          ><span class="nav-end">01</span></router-link
-        >
         <router-link
-          to="/assistant"
-          :class="{ current: route.path === '/assistant' }"
-          ><Icon name="spark" /><span>农事助手</span
-          ><span class="nav-end ai-tag">AI</span></router-link
-        >
-        <router-link
-          to="/diagnose"
-          :class="{ current: route.path === '/diagnose' }"
-          ><Icon name="camera" /><span>作物诊室</span
-          ><span class="nav-end">03</span></router-link
+          v-for="link in links"
+          :key="link.path"
+          :to="link.path"
+          :class="{ current: route.path === link.path }"
+          ><Icon :name="link.icon" /><span>{{ link.label }}</span></router-link
         >
       </nav>
-      <div class="sidebar-note">
-        <div class="note-sun"><Icon name="sun" :size="29" /></div>
-        <span class="eyebrow">GROW WITH CARE</span>
-        <p>耕耘有时，<br />生长有迹。</p>
-        <span>让每一个农事决定，<br />更靠近土地的需要。</span>
-        <div class="note-lines"></div>
+      <div class="account-area">
+        <p v-if="logoutError" class="error" role="alert">{{ logoutError }}</p>
+        <button class="account" @click="logout">
+          <span class="account-avatar"><Icon name="user" /></span
+          ><span
+            ><b>{{ user.farmer.farmerName }}</b
+            ><small>退出登录</small></span
+          >
+        </button>
       </div>
-      <button class="account" @click="openLogin">
-        <span class="account-avatar"><Icon name="user" :size="19" /></span
-        ><span
-          ><b>{{ user.farmer?.farmerName || "来种界，看看你的田" }}</b
-          ><small>{{
-            user.farmer ? "切换账号" : "登录以连接个人农田"
-          }}</small></span
-        ><Icon name="chevron" :size="15" />
-      </button>
-      <div class="sidebar-footer">种界 · AI 农事助手 <span>V.01</span></div>
     </aside>
     <div class="workspace-body">
       <header class="topbar">
@@ -109,56 +88,49 @@ onMounted(async () => {
             @click="menuOpen = !menuOpen"
           >
             <Icon name="menu" /></button
-          ><span>工作台</span><span class="breadcrumb-slash">/</span
           ><b>{{ title }}</b>
         </div>
-        <div class="topbar-right">
-          <span class="top-date">{{ date }}</span
-          ><span class="mode-pill"
-            ><span class="mini-dot"></span
-            >{{ farm.demo ? "示例空间" : "个人空间" }}</span
-          >
-        </div>
+        <router-link to="/fields" class="fields-shortcut">记农事 ↗</router-link>
       </header>
       <main id="main-content" class="main-content">
-        <div
-          v-if="!user.checked || farm.loading"
-          class="page-loading"
-          role="status"
-        >
-          <span class="loading-orbit"></span>正在整理农田信息…
+        <div v-if="farm.loading" class="page-loading" role="status">
+          正在加载…
         </div>
-        <div v-if="user.checked" v-show="!farm.loading">
-          <router-view v-slot="{ Component }"
-            ><KeepAlive
-              ><component :is="Component" @login="openLogin" /></KeepAlive
-          ></router-view>
-        </div>
+        <router-view v-else v-slot="{ Component }"
+          ><KeepAlive
+            ><component
+              :is="Component"
+              :key="String(route.name) + user.farmer.farmerId"
+              @login="router.push('/login')" /></KeepAlive
+        ></router-view>
       </main>
-      <footer class="workspace-footer">
-        <span>ZHONGJIE · 用智能，回应土地。</span
-        ><span>让种植多一份从容 <Icon name="leaf" :size="13" /></span>
-      </footer>
     </div>
-    <dialog
-      ref="loginDialog"
-      class="login-dialog"
-      @click="$event.target === loginDialog && loginDialog?.close()"
-    >
-      <button
-        class="icon-button dialog-close"
-        aria-label="关闭登录"
-        @click="loginDialog?.close()"
-      >
-        <Icon name="close" /></button
-      ><span class="brand-symbol"><Icon name="leaf" :size="27" /></span
-      ><span class="eyebrow">WELCOME TO ZHONGJIE</span>
-      <h2>回到你的农田。</h2>
-      <p>登录后，助手将连接你的地块、环境记录与农事预警。</p>
-      <LoginForm />
-      <p class="login-bottom">
-        使用已有种界账号登录 · <a href="/register">注册账号</a>
-      </p>
-    </dialog>
   </div>
 </template>
+<style scoped>
+.main-nav {
+  margin-top: 60px;
+}
+.account-area {
+  margin-top: auto;
+}
+.fields-shortcut {
+  color: #285849;
+  font-weight: 600;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+}
+.main-content {
+  padding-top: 20px;
+}
+@media (max-width: 700px) {
+  .main-nav {
+    margin-top: 30px;
+  }
+  .main-content {
+    padding: 12px;
+  }
+}
+</style>

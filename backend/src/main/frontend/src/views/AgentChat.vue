@@ -22,25 +22,33 @@ import AgentRunCard from "../components/AgentRunCard.vue";
 import ImageUpload from "../components/ImageUpload.vue";
 import Icon from "../components/Icon.vue";
 import PlantingWorkspace from "../components/PlantingWorkspace.vue";
-import FarmerNotebook from "../components/FarmerNotebook.vue";
-const notebook = ref<InstanceType<typeof FarmerNotebook>>();
+function openFields(tab: "profile" | "record") {
+  if (!user.farmer) {
+    emit("login");
+    return;
+  }
+  void router.push({
+    path: "/fields",
+    query: {
+      ...(farm.selectedId != null ? { plot: String(farm.selectedId) } : {}),
+      tab,
+    },
+  });
+}
 function recordToday() {
-  if (!user.farmer) emit("login");
-  else notebook.value?.open();
+  openFields("record");
 }
 function recordAction(index: number) {
-  if (current.value) notebook.value?.openForAdvice(current.value, index);
-}
-async function continueRecordedAdvice(id: string) {
-  if (working.value) return;
-  try {
-    const run = await runs.get(id);
-    await selectRun(run);
-    input.value =
-      "我刚补充了这条建议相关的实际情况，请读取最新农事记录，说明哪些建议需要保留或调整，以及下一步怎么做。";
-  } catch (e) {
-    error.value = (e as Error).message;
-  }
+  if (current.value?.plotId != null)
+    void router.push({
+      path: "/fields",
+      query: {
+        plot: String(current.value.plotId),
+        tab: "record",
+        run: current.value.id,
+        action: String(index),
+      },
+    });
 }
 const emit = defineEmits<{ (e: "login"): void }>();
 const farm = useFarmStore(),
@@ -57,6 +65,34 @@ const busy = ref(false),
   cancelRequested = ref(false);
 const recoveryNotice = ref("");
 const lastPhoto = ref<{ runId: string; image: string } | null>(null);
+const working = computed(() => busy.value || isRunning(current.value));
+watch(
+  [() => route.path, () => route.query.fromRecord, () => current.value?.id],
+  () => {
+    if (
+      route.path === "/assistant" &&
+      route.query.fromRecord === "1" &&
+      current.value?.id === route.query.run
+    )
+      input.value =
+        "我刚补充了这条建议相关的实际情况，请读取最新农事记录，说明哪些建议需要保留或调整，以及下一步怎么做。";
+  },
+);
+watch(
+  [() => route.query.plot, () => farm.loading, () => user.farmer?.farmerId],
+  () => {
+    const id = Number(route.query.plot);
+    if (
+      route.path === "/assistant" &&
+      !farm.loading &&
+      !working.value &&
+      user.farmer &&
+      farm.plots.some((p) => p.plotId === id) &&
+      farm.selectedId !== id
+    )
+      void farm.select(id);
+  },
+);
 function restoreQuestion() {
   if (!current.value || working.value || current.value.mode === "review")
     return;
@@ -72,7 +108,7 @@ function restoreQuestion() {
 let version = 0,
   timer: ReturnType<typeof setTimeout> | undefined,
   visible = true;
-const working = computed(() => busy.value || isRunning(current.value));
+
 const context = computed(() =>
   farm.selected
     ? `${farm.selected.plotCode} · ${farm.cropName(farm.selected.cropId)}`
@@ -346,7 +382,6 @@ function enter(e: KeyboardEvent) {
   <div v-else class="agent-page page-enter">
     <section class="agent-toolbar">
       <div>
-        <span class="eyebrow">OBSERVE · UNDERSTAND · ACT</span>
         <h1>农事助手<span class="small-ai-badge">AI</span></h1>
       </div>
       <button class="button secondary" :disabled="working" @click="reset">
@@ -377,10 +412,10 @@ function enter(e: KeyboardEvent) {
       <div class="conversation">
         <div class="conversation-scroll">
           <div v-if="!current" class="chat-welcome">
-            <span class="assistant-emblem"><Icon name="leaf" :size="37" /></span
-            ><span class="eyebrow">田里的问题，一起找依据</span>
-            <h2>从一片黄叶，<br />走到下一步行动。</h2>
-            <p>说说你田里的情况。<br />一起找原因，看看今天能先做什么。</p>
+            <span class="assistant-emblem"
+              ><Icon name="leaf" :size="37"
+            /></span>
+            <h2>今天想解决什么？</h2>
             <div class="question-list">
               <button
                 @click="
@@ -494,11 +529,30 @@ function enter(e: KeyboardEvent) {
         </div>
       </div>
       <aside class="context-panel">
-        <FarmerNotebook
-          @continue="continueRecordedAdvice"
-          ref="notebook"
-          :disabled="working"
-        />
+        <section class="field-shortcuts">
+          <h3>田块资料与农事记录</h3>
+
+          <div>
+            <button
+              class="button secondary"
+              :disabled="working"
+              @click="openFields('profile')"
+            >
+              查看资料</button
+            ><button
+              class="button primary"
+              :disabled="working"
+              @click="recordToday"
+            >
+              记农事
+            </button>
+          </div>
+          <router-link
+            v-if="user.farmer && !farm.plots.length"
+            :to="{ path: '/fields', query: { new: '1', tab: 'profile' } }"
+            >添加第一块田 →</router-link
+          >
+        </section>
         <span class="eyebrow">IN CONTEXT</span>
         <h3>这次关注哪块田</h3>
         <label class="context-selector"
@@ -567,6 +621,26 @@ function enter(e: KeyboardEvent) {
 }
 .farmer-entry button:disabled {
   opacity: 0.5;
+}
+.field-shortcuts {
+  padding: 18px;
+  margin: 0 0 20px;
+  border-radius: 12px;
+  background: #f5efdf;
+  border: 1px solid #e2d9bd;
+}
+.field-shortcuts h3 {
+  font-size: 17px;
+  margin: 0 0 10px;
+}
+.field-shortcuts p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.field-shortcuts > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 @media (max-width: 700px) {
   .farmer-entry {

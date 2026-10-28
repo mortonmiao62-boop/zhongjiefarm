@@ -11,12 +11,15 @@ import {
   onDeactivated,
 } from "vue";
 import { useFarmStore } from "../stores/farm";
+import { useRouter } from "vue-router";
+import { weatherSource } from "../utils/environment";
 import FarmLayerPanel from "./FarmLayerPanel.vue";
 import FarmEnvironmentPanel from "./FarmEnvironmentPanel.vue";
 import type { FarmWorld, SceneField } from "./farmWorld";
 import type { PlantingPreview } from "../api/runs";
 import "./sunnyFarm.css";
 const farm = useFarmStore();
+const router = useRouter();
 const props = defineProps<{
   recommendation?: PlantingPreview;
   taskPhase?: string;
@@ -39,7 +42,7 @@ const preview = ref(""),
   expanded = ref(false),
   motion = ref(!matchMedia("(prefers-reduced-motion: reduce)").matches);
 const previewKey = ref(-1);
-const detailsOpen = ref(false),
+const detailsOpen = ref(innerWidth > 900),
   detailsExpanded = ref(false);
 const detailPanel = ref<HTMLElement>();
 const layer = ref<"crop" | "environment" | "warning" | "planning">("crop");
@@ -65,6 +68,10 @@ const planningPlots = computed(() =>
   farm.plots.filter((p) => p.plotStatus !== 1),
 );
 function changeLayer(value: typeof layer.value) {
+  if (value === "environment") {
+    void router.push("/data");
+    return;
+  }
   layer.value = value;
   detailsOpen.value = true;
   detailsExpanded.value = true;
@@ -197,6 +204,14 @@ async function init() {
     world.value.active(activated && !flat.value);
     world.value.motion(motion.value);
     world.value.explore(expanded.value);
+    if (
+      !props.focusKey &&
+      !props.recommendation &&
+      !sessionStorage.getItem("zhongjie-scene-intro")
+    ) {
+      world.value.intro();
+      sessionStorage.setItem("zhongjie-scene-intro", "1");
+    }
   } catch {
     error.value = "当前设备未能加载三维场景，可以使用平面列表查看地块。";
   } finally {
@@ -330,7 +345,7 @@ onBeforeUnmount(() => {
   >
     <div class="farm-toolbar">
       <span class="world-badge"
-        ><i></i> FIELD EXPLORER <b>{{ flat ? "地块列表" : "3D" }}</b></span
+        ><i></i> 我的农田 <b>{{ flat ? "地块列表" : "3D" }}</b></span
       >
       <div class="farm-toolbar-actions">
         <div
@@ -372,7 +387,7 @@ onBeforeUnmount(() => {
             ? "橙色标记表示有待关注预警"
             : layer === "planning"
               ? "空地试种与推荐方案预览"
-              : "点击田块查看详情与任务"
+              : "点击田块查看"
       }}</span>
     </div>
     <div v-if="!flat" class="scene-intro">
@@ -439,7 +454,11 @@ onBeforeUnmount(() => {
           tabindex="0"
           aria-label="地块详情内容"
         >
-          <FarmLayerPanel :layer="layer" @choose="choose" />
+          <FarmLayerPanel
+            v-if="layer !== 'crop'"
+            :layer="layer"
+            @choose="choose"
+          />
           <div
             v-if="vacant && layer === 'planning'"
             class="scene-selection vacant-selection"
@@ -475,6 +494,23 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div v-else-if="!vacant && farm.selected" class="scene-selection">
+            <div v-if="!farm.demo" class="field-record-actions">
+              <router-link
+                class="button primary"
+                :to="{
+                  path: '/fields',
+                  query: { plot: String(farm.selected.plotId), tab: 'record' },
+                }"
+                >记一笔农事</router-link
+              ><router-link
+                class="button secondary"
+                :to="{
+                  path: '/fields',
+                  query: { plot: String(farm.selected.plotId), tab: 'profile' },
+                }"
+                >编辑田块</router-link
+              >
+            </div>
             <div>
               <span class="selection-eyebrow"
                 >FIELD IN FOCUS /
@@ -485,7 +521,7 @@ onBeforeUnmount(() => {
                 {{
                   farm.selected.plotStatus === 1
                     ? farm.cropName(farm.selected.cropId)
-                    : "休耕地 · 可规划下一季"
+                    : "休耕地"
                 }}
               </p>
               <p>
@@ -507,11 +543,7 @@ onBeforeUnmount(() => {
                   : changeLayer('environment')
               "
             >
-              {{
-                farm.selected.plotStatus !== 1
-                  ? "推荐种植作物 ↗"
-                  : "查看环境记录 →"
-              }}
+              {{ farm.selected.plotStatus !== 1 ? "推荐作物 ↗" : "农田数据 →" }}
             </button>
             <button
               v-if="
@@ -522,7 +554,7 @@ onBeforeUnmount(() => {
               class="farm-action"
               @click="$emit('analyze')"
             >
-              让 Agent 分析 ↗
+              问助手 ↗
             </button>
             <p v-if="layer === 'planning' && farm.selected.plotStatus === 1">
               当前地块正在种植。请从上方选择休耕地或示意空地开展规划。
@@ -532,6 +564,21 @@ onBeforeUnmount(() => {
           <FarmEnvironmentPanel
             v-if="layer === 'environment' && !vacant && farm.selected"
           />
+          <section
+            v-if="layer === 'crop' && !vacant && farm.selected"
+            class="scene-quick-data"
+          >
+            <span
+              >气温
+              <b>{{ readingValue(farm.latest?.temperature, "°C") }}</b></span
+            >
+            <span
+              >空气湿度
+              <b>{{ readingValue(farm.latest?.humidity, "%") }}</b></span
+            >
+            <router-link to="/data">农田数据 ↗</router-link>
+            <small>{{ weatherSource(farm.latest) }}</small>
+          </section>
           <section v-if="layer === 'warning' && !vacant" class="field-alerts">
             <h4>
               待关注预警 <b>{{ selectedWarnings.length }}</b>
@@ -560,11 +607,7 @@ onBeforeUnmount(() => {
       </aside>
     </div>
     <div v-if="!flat" class="scene-footer">
-      <div class="scene-map-note">
-        示意农场布局 · 非实际地理边界<br />展示光照 · 非实时天气<br />{{
-          farm.demo ? "示例空间 / 演示数据" : "地块状态来自当前账号"
-        }}
-      </div>
+      <div class="scene-map-note">示意布局 · 非实际边界</div>
       <div class="scene-navigation">
         <button aria-label="缩小农场" @click="world?.zoom(1.16)">−</button
         ><button aria-label="放大农场" @click="world?.zoom(0.86)">＋</button
@@ -574,7 +617,8 @@ onBeforeUnmount(() => {
           @click="world?.select(selectedKey, true)"
         >
           聚焦地块</button
-        ><button @click="world?.overview()">返回全景</button>
+        ><button @click="world?.overview()">全景</button
+        ><button @click="world?.intro()">导览</button>
       </div>
       <div class="scene-hover-info" aria-live="polite">
         {{
@@ -586,13 +630,13 @@ onBeforeUnmount(() => {
                 : hoveredField.fallow
                   ? "休耕中 · 点击查看"
                   : hoveredField.crop + " · 点击查看")
-            : "移到田块上查看，点击后靠近"
+            : "点击田块查看"
         }}
       </div>
       <span class="scene-hint">{{
         expanded
-          ? "漫游中：拖动旋转 · 滚轮缩放 · 双指缩放旋转 · Esc 退出"
-          : "滚轮浏览页面 · Ctrl + 滚轮缩放 · 拖动旋转 · 触屏单指上下浏览，漫游中双指操作"
+          ? "拖动旋转 · 滚轮缩放 · Esc 退出"
+          : "拖动旋转 · Ctrl + 滚轮缩放"
       }}</span>
     </div>
     <div class="field-browser">
@@ -622,7 +666,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="browser-heading">
         <span
-          >你的田间漫游
+          >田块
           <small>{{ farm.plots.length }} 块地 + 1 块示意预留地</small></span
         ><button :aria-pressed="flat" @click="flat = !flat">
           {{ flat ? "返回 3D 场景" : "平面列表" }}

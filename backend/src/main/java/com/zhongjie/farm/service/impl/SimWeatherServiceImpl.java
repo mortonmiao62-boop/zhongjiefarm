@@ -6,6 +6,7 @@ import com.zhongjie.farm.common.BizException;
 import com.zhongjie.farm.entity.SimWeather;
 import com.zhongjie.farm.mapper.SimWeatherMapper;
 import com.zhongjie.farm.service.SimWeatherService;
+import com.zhongjie.farm.service.WeatherSchema;
 import org.springframework.stereotype.Service;
 import javax.annotation.Resource;
 import java.util.List;
@@ -21,6 +22,7 @@ public class SimWeatherServiceImpl implements SimWeatherService {
 
     /** 模拟天气数据访问层 */
     @Resource private SimWeatherMapper mapper;
+    @Resource private WeatherSchema schema;
 
     /**
      * 查询地块最新一条模拟天气数据
@@ -30,6 +32,7 @@ public class SimWeatherServiceImpl implements SimWeatherService {
      */
     @Override
     public SimWeather fetchLatestByPlot(Long pid) {
+        schema.ensure();
         SimWeather w = mapper.selectLatestByPlot(pid);
         if (w == null) throw BizException.notFound("该地块暂无实时数据");
         return w;
@@ -43,7 +46,7 @@ public class SimWeatherServiceImpl implements SimWeatherService {
      * @return 模拟天气数据列表
      */
     @Override
-    public List<SimWeather> fetchByPlotId(Long pid, int limit) { return mapper.selectByPlotId(pid, limit); }
+    public List<SimWeather> fetchByPlotId(Long pid, int limit) { schema.ensure();return mapper.selectByPlotId(pid, limit); }
 
     /**
      * 分页查询模拟天气数据
@@ -57,6 +60,7 @@ public class SimWeatherServiceImpl implements SimWeatherService {
      */
     @Override
     public List<SimWeather> fetchPage(Long pid, String s, String e, int pn, int ps) {
+        schema.ensure();
         PageHelper.startPage(pn, ps);
         return new PageInfo<>(mapper.selectPage(pid, s, e)).getList();
     }

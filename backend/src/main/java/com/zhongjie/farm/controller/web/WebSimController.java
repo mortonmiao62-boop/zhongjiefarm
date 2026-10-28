@@ -5,6 +5,7 @@ import com.zhongjie.farm.common.FarmResponse;
 import com.zhongjie.farm.entity.SimWeather;
 import com.zhongjie.farm.mapper.SimWeatherMapper;
 import com.zhongjie.farm.service.SimWeatherService;
+import com.zhongjie.farm.service.WeatherSchema;
 import org.springframework.web.bind.annotation.*;
 import javax.annotation.Resource;
 import java.util.List;
@@ -26,6 +27,8 @@ public class WebSimController {
     /** 模拟气象数据访问层 */
     @Resource
     private SimWeatherMapper simWeatherMapper;
+    @Resource
+    private WeatherSchema weatherSchema;
 
     /**
      * 分页查询模拟气象数据
@@ -71,6 +74,7 @@ public class WebSimController {
     @AdminOnly
     @GetMapping("/trend")
     public FarmResponse<List<Map<String, Object>>> trend(@RequestParam(defaultValue = "7") int days) {
+        weatherSchema.ensure();
         return FarmResponse.ok(simWeatherMapper.selectDailyTrend(days));
     }
 }

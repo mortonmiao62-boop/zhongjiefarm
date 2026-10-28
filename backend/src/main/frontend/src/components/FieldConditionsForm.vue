@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { reactive, ref, watch, onBeforeUnmount } from "vue";
 import { http } from "../api/client";
-const props = defineProps<{ plotId: number; disabled?: boolean }>();
+const props = defineProps<{
+  plotId: number;
+  disabled?: boolean;
+  expanded?: boolean;
+}>();
 const emit = defineEmits<{ (e: "saved"): void }>();
 const values = reactive({
   region: "",
@@ -73,7 +77,7 @@ async function save() {
 }
 </script>
 <template>
-  <details class="field-conditions">
+  <details class="field-conditions" :open="props.expanded">
     <summary>维护田块条件 · 地区、生育期与水源</summary>
     <p>
       填写你确定的信息，未知可留空。生育期是本次自报，不会按日历自动推算；更换作物后需重新核对。
@@ -141,6 +145,17 @@ input,
 select {
   width: 100%;
   box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #d5dfd0;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+  min-height: 46px;
+}
+label {
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
 }
 p {
   overflow-wrap: anywhere;

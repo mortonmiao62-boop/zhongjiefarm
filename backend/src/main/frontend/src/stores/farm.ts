@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, onScopeDispose } from "vue";
 import { http } from "../api/client";
 import { useUserStore } from "./user";
 
@@ -16,13 +16,19 @@ export interface Crop {
   cropName: string;
 }
 export interface Reading {
+  weatherId?: number;
+  dataSource?: string;
+  sourceInfo?: string;
+  createTime?: string;
   simTime: string;
-  temperature: number;
-  humidity: number;
-  lightVal: number;
-  rainfall: number;
+  temperature: number | null;
+  humidity: number | null;
+  lightVal: number | null;
+  rainfall: number | null;
 }
 export interface Warning {
+  environmentSource?: string;
+  observedAt?: string;
   warnId: number;
   plotId: number;
   warnKind: string;
@@ -58,6 +64,11 @@ const samplePlots: Plot[] = [
 ];
 
 export const useFarmStore = defineStore("farm", () => {
+  const freshnessNow = ref(Date.now());
+  const freshnessTimer = setInterval(() => {
+    freshnessNow.value = Date.now();
+  }, 60000);
+  onScopeDispose(() => clearInterval(freshnessTimer));
   const user = useUserStore();
   const plots = ref<Plot[]>([]),
     crops = ref<Crop[]>([]),
@@ -71,9 +82,34 @@ export const useFarmStore = defineStore("farm", () => {
   const selected = computed(() =>
     plots.value.find((p) => p.plotId === selectedId.value),
   );
-  const latest = computed(() => readings.value[readings.value.length - 1]);
+  const latest = computed(
+    () =>
+      readings.value
+        .slice()
+        .sort(
+          (a, b) =>
+            new Date(a.createTime || a.simTime).getTime() -
+              new Date(b.createTime || b.simTime).getTime() ||
+            (a.weatherId || 0) - (b.weatherId || 0),
+        )
+        .slice(-1)[0],
+  );
   const pending = computed(() =>
-    warnings.value.filter((w) => w.dealFlag === 0),
+    warnings.value.filter(
+      (w) =>
+        w.dealFlag === 0 &&
+        (demo.value ||
+          (w.environmentSource === "weather_api" &&
+            w.warnKind.endsWith("（参考）") &&
+            w.observedAt &&
+            freshnessNow.value - new Date(w.observedAt).getTime() <= 10800000 &&
+            new Date(w.observedAt).getTime() <= freshnessNow.value + 300000)),
+    ),
+  );
+  const unverifiedWarnings = computed(() =>
+    warnings.value.filter(
+      (w) => w.dealFlag === 0 && !pending.value.includes(w),
+    ),
   );
   const area = computed(() =>
     plots.value.reduce((sum, p) => sum + Number(p.plotArea), 0).toFixed(1),
@@ -90,11 +126,19 @@ export const useFarmStore = defineStore("farm", () => {
     readingError.value = "";
     if (demo.value) {
       readings.value = Array.from({ length: 24 }, (_, hour) => ({
-        simTime: `2026-10-13T${String(hour).padStart(2, "0")}:00:00`,
+        simTime: new Date(Date.now() - (23 - hour) * 3600000).toISOString(),
+        dataSource: "simulated",
+        sourceInfo: JSON.stringify({
+          temperature: "simulated",
+          humidity: "simulated",
+          lightVal: "simulated",
+          rainfall: "missing",
+          reason: "前端演示样本，不参与真实预警",
+        }),
         temperature: +(19 + Math.sin((hour - 6) / 4) * 5 + id).toFixed(1),
         humidity: +(59 + Math.cos(hour / 5) * 12 - id * 3).toFixed(1),
         lightVal: Math.max(0, Math.round(Math.sin((hour - 6) / 4) * 24000)),
-        rainfall: 0,
+        rainfall: null,
       }));
       return;
     }
@@ -177,6 +221,8 @@ export const useFarmStore = defineStore("farm", () => {
     selected,
     latest,
     pending,
+    freshnessNow,
+    unverifiedWarnings,
     area,
     demo,
     loading,

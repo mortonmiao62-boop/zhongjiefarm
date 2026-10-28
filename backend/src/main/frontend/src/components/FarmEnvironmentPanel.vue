@@ -2,6 +2,12 @@
 import { computed } from "vue";
 import { useFarmStore } from "../stores/farm";
 import EnvironmentChart from "./EnvironmentChart.vue";
+import {
+  weatherSource,
+  metricSource,
+  weatherMetadata,
+  observationAge,
+} from "../utils/environment";
 const farm = useFarmStore();
 const reading = computed(() => farm.latest);
 function readingValue(value: unknown, unit: string) {
@@ -14,9 +20,17 @@ function readingValue(value: unknown, unit: string) {
   <section class="field-environment">
     <h4>环境记录</h4>
     <p class="reading-source">
-      {{
-        farm.demo ? "演示样本，非实时采集" : "环境记录接口 · 可能包含模拟数据"
-      }}
+      {{ farm.demo ? "演示样本，非实时采集" : weatherSource(reading) }}
+    </p>
+    <p v-if="weatherMetadata(reading).reason">
+      {{ weatherMetadata(reading).reason }}
+    </p>
+    <p v-if="weatherMetadata(reading).location">
+      返回地区：{{ weatherMetadata(reading).location }} ·
+      区域参考，不是本田块传感器实测
+    </p>
+    <p v-if="observationAge(reading, farm.freshnessNow)" role="status">
+      {{ observationAge(reading, farm.freshnessNow) }}
     </p>
     <p v-if="farm.readingError" role="status">
       {{ farm.readingError }}
@@ -26,18 +40,22 @@ function readingValue(value: unknown, unit: string) {
       <div>
         <dt>温度</dt>
         <dd>{{ readingValue(reading?.temperature, "°C") }}</dd>
+        <small>{{ metricSource(reading, "temperature") }}</small>
       </div>
       <div>
         <dt>空气湿度</dt>
         <dd>{{ readingValue(reading?.humidity, "%") }}</dd>
+        <small>{{ metricSource(reading, "humidity") }}</small>
       </div>
       <div>
         <dt>光照</dt>
         <dd>{{ readingValue(reading?.lightVal, " lx") }}</dd>
+        <small>{{ metricSource(reading, "lightVal") }}</small>
       </div>
       <div>
         <dt>降雨</dt>
         <dd>{{ readingValue(reading?.rainfall, " mm") }}</dd>
+        <small>{{ metricSource(reading, "rainfall") }}</small>
       </div>
     </dl>
     <small

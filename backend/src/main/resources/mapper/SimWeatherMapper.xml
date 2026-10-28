@@ -4,6 +4,8 @@
 
     <resultMap id="weatherMap" type="com.zhongjie.farm.entity.SimWeather">
         <id column="weather_id" property="weatherId"/>
+        <result column="data_source" property="dataSource"/>
+        <result column="source_info" property="sourceInfo"/>
         <result column="plot_id" property="plotId"/>
         <result column="sim_time" property="simTime"/>
         <result column="temperature" property="temperature"/>
@@ -18,7 +20,7 @@
         SELECT * FROM sim_weather WHERE weather_id = #{weatherId}
     </select>
     <select id="selectLatestByPlot" resultMap="weatherMap">
-        SELECT * FROM sim_weather WHERE plot_id = #{plotId} ORDER BY sim_time DESC LIMIT 1
+        SELECT * FROM sim_weather WHERE plot_id = #{plotId} ORDER BY create_time DESC, weather_id DESC LIMIT 1
     </select>
     <select id="selectByPlotId" resultMap="weatherMap">
         SELECT * FROM sim_weather WHERE plot_id = #{plotId} ORDER BY sim_time DESC
@@ -35,14 +37,14 @@
     </select>
 
     <insert id="insertOne" parameterType="com.zhongjie.farm.entity.SimWeather" useGeneratedKeys="true" keyProperty="weatherId">
-        INSERT INTO sim_weather (plot_id, sim_time, temperature, humidity, light_val, rainfall, warn_level)
-        VALUES (#{plotId}, #{simTime}, #{temperature}, #{humidity}, #{lightVal}, #{rainfall}, #{warnLevel})
+        INSERT INTO sim_weather (plot_id, sim_time, temperature, humidity, light_val, rainfall, warn_level, data_source, source_info)
+        VALUES (#{plotId}, #{simTime}, #{temperature}, #{humidity}, #{lightVal}, #{rainfall}, #{warnLevel}, #{dataSource}, #{sourceInfo})
     </insert>
 
     <insert id="insertBatch" parameterType="list" useGeneratedKeys="true" keyProperty="weatherId">
-        INSERT INTO sim_weather (plot_id, sim_time, temperature, humidity, light_val, rainfall, warn_level) VALUES
+        INSERT INTO sim_weather (plot_id, sim_time, temperature, humidity, light_val, rainfall, warn_level, data_source, source_info) VALUES
         <foreach collection="list" item="item" separator=",">
-            (#{item.plotId}, #{item.simTime}, #{item.temperature}, #{item.humidity}, #{item.lightVal}, #{item.rainfall}, #{item.warnLevel})
+            (#{item.plotId}, #{item.simTime}, #{item.temperature}, #{item.humidity}, #{item.lightVal}, #{item.rainfall}, #{item.warnLevel}, #{item.dataSource}, #{item.sourceInfo})
         </foreach>
     </insert>
 
@@ -66,6 +68,7 @@
                    ROUND(AVG(humidity), 1) AS humidity
             FROM sim_weather
             WHERE sim_time &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+              AND data_source='weather_api' AND source_info LIKE '%"timeVerified":true%'
             GROUP BY DATE(sim_time)
         ) t
         ORDER BY d

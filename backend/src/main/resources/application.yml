@@ -54,6 +54,7 @@ ai:
     api-key: ${BAILIAN_SEARCH_API_KEY:${ai.bailian.api-key}}
     min-score: ${BAILIAN_MIN_RETRIEVAL_SCORE:0} # 仅按当前检索服务的分数标度校准，不是诊断置信度
   weather:
+    simulation-enabled: ${WEATHER_SIMULATION_ENABLED:false}
     api-key: ${WEATHER_API_KEY:}
   bailian:
     api-key: ${BAILIAN_API_KEY:}

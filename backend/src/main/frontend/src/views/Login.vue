@@ -1,0 +1,233 @@
+<script setup lang="ts">
+import { onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useUserStore } from "../stores/user";
+import LoginForm from "../components/LoginForm.vue";
+import type { FarmWorld } from "../components/farmWorld";
+const host = ref<HTMLElement>(),
+  user = useUserStore(),
+  route = useRoute(),
+  router = useRouter();
+let world: FarmWorld | undefined,
+  disposed = false;
+watch(
+  () => user.farmer,
+  (farmer) => {
+    if (!farmer) return;
+    const target = route.query.redirect;
+    void router.replace(
+      typeof target === "string" &&
+        target.startsWith("/") &&
+        !target.startsWith("//") &&
+        !target.startsWith("/login")
+        ? target
+        : "/",
+    );
+  },
+);
+onMounted(async () => {
+  if (
+    matchMedia("(prefers-reduced-motion: reduce)").matches ||
+    innerWidth < 700
+  )
+    return;
+  try {
+    const { createFarmWorld } = await import("../components/farmWorld");
+    if (disposed || !host.value) return;
+    world = createFarmWorld(
+      host.value,
+      () => {},
+      () => world?.active(false),
+    );
+    world.fields([
+      { key: 1, name: "", crop: "小麦", fallow: false, warning: false },
+      { key: 2, name: "", crop: "玉米", fallow: false, warning: false },
+      { key: 3, name: "", crop: "番茄", fallow: false, warning: false },
+    ]);
+    world.lighting("sunset");
+    world.intro();
+  } catch {
+    world?.dispose();
+    world = undefined;
+  }
+});
+onBeforeUnmount(() => {
+  disposed = true;
+  world?.dispose();
+});
+</script>
+<template>
+  <main class="login-page">
+    <div class="login-landscape" aria-hidden="true">
+      <div class="landscape-sun"></div>
+      <div ref="host" class="login-world"></div>
+      <div class="landscape-caption">
+        <span>ZHONGJIE</span>
+        <p>每一季，都有新的生长。</p>
+      </div>
+    </div>
+    <section class="login-card" aria-label="登录种界">
+      <a class="login-brand" href="#/login">种界<span>ZHONGJIE</span></a>
+      <div class="login-welcome">
+        <h1>回到你的农田</h1>
+        <p>你的农田，心中有数。</p>
+      </div>
+      <LoginForm />
+      <p class="login-register">还没有账号？<a href="/register">注册</a></p>
+    </section>
+  </main>
+</template>
+<style scoped>
+.login-page {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 460px;
+  background: #edf0df;
+  color: #254c3e;
+  overflow: hidden;
+}
+.login-landscape {
+  position: relative;
+  min-height: 700px;
+  background:
+    radial-gradient(ellipse at 25% 20%, #fff4c6, transparent 50%),
+    linear-gradient(145deg, #d6e6d9, #f5e4c2);
+  overflow: hidden;
+}
+.landscape-sun {
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: #ffe5a0;
+  box-shadow: 0 0 100px #ffefc4;
+  left: 16%;
+  top: 12%;
+}
+.login-world {
+  position: absolute;
+  inset: 12% -12% 0;
+  pointer-events: none;
+}
+.login-world :deep(canvas) {
+  width: 100%;
+  height: 100%;
+}
+.landscape-caption {
+  position: absolute;
+  left: 7%;
+  bottom: 7%;
+  pointer-events: none;
+}
+.landscape-caption span {
+  letter-spacing: 0.35em;
+  font-size: 12px;
+}
+.landscape-caption p {
+  font-family: serif;
+  font-size: 30px;
+  margin: 12px 0;
+}
+.login-card {
+  padding: 65px 55px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: #fffdf6;
+  box-shadow: -20px 0 90px #334b3620;
+  z-index: 1;
+}
+.login-brand {
+  font-family: serif;
+  font-size: 34px;
+  font-weight: 700;
+  color: #254c3e;
+  text-decoration: none;
+}
+.login-brand span {
+  display: block;
+  letter-spacing: 0.28em;
+  font: 10px sans-serif;
+  margin-top: 8px;
+}
+.login-welcome {
+  margin: 65px 0 28px;
+}
+.login-welcome h1 {
+  font-family: serif;
+  font-size: 29px;
+  margin: 0 0 10px;
+}
+.login-welcome p {
+  font-size: 14px;
+  color: #718476;
+}
+.login-card :deep(.login-form) {
+  display: grid;
+  gap: 16px;
+}
+.login-card :deep(input) {
+  width: 100%;
+  box-sizing: border-box;
+  background: #f5f6ee;
+  border: 1px solid #d9e1d4;
+  border-radius: 12px;
+  padding: 16px;
+  font: inherit;
+  min-width: 0;
+}
+.login-card :deep(input:focus) {
+  outline: 2px solid #548768;
+  outline-offset: 2px;
+}
+.login-card :deep(button[type="submit"]) {
+  padding: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #285b47;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.login-card :deep(button:disabled) {
+  opacity: 0.6;
+}
+.login-register {
+  font-size: 13px;
+  color: #788477;
+  margin-top: 25px;
+}
+.login-register a {
+  color: #285b47;
+  margin-left: 8px;
+}
+@media (max-width: 900px) {
+  .login-page {
+    grid-template-columns: minmax(0, 1fr) 390px;
+  }
+  .login-card {
+    padding: 40px;
+  }
+}
+@media (max-width: 700px) {
+  .login-page {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+    background: radial-gradient(at 10% 10%, #fbe5ac, #d8e8d9);
+  }
+  .login-landscape {
+    display: none;
+  }
+  .login-card {
+    border-radius: 24px;
+    padding: 38px 28px;
+    box-shadow: 0 20px 70px #36563c18;
+  }
+  .login-welcome {
+    margin-top: 38px;
+  }
+}
+</style>

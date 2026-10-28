@@ -40,6 +40,8 @@ public class WxSimController {
      */
     @GetMapping("/trend/{plotId}")
     public FarmResponse<List<SimWeather>> trend(@PathVariable Long plotId, @RequestParam(defaultValue = "7") int days) {
-        return FarmResponse.ok(simWeatherService.fetchByPlotId(plotId, days * 24));
+        if(days<1||days>30)throw com.zhongjie.farm.common.BizException.wrongParam("查询天数需为1至30天");
+        long now=System.currentTimeMillis(),since=now-days*86400000L;
+        return FarmResponse.ok(simWeatherService.fetchByPlotId(plotId,days*96).stream().filter(row->row.getSimTime()!=null&&row.getSimTime().getTime()>=since&&row.getSimTime().getTime()<=now).collect(java.util.stream.Collectors.toList()));
     }
 }

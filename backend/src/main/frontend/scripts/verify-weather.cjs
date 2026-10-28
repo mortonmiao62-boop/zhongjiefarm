@@ -1,0 +1,26 @@
+const {chromium}=require('playwright');const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const base=process.env.PREVIEW_URL||'http://127.0.0.1:5185/ai/';
+(async()=>{const browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||(process.platform==='win32'?'msedge':undefined),headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:1100},reducedMotion:'reduce'}),errors=[],checks=[];page.on('pageerror',e=>errors.push(e.message));
+ const check=(name,value=true)=>{assert.ok(value,name);checks.push(name);console.log('PASS',name);};const ok=data=>({status:200,contentType:'application/json',body:JSON.stringify({code:200,farmData:data})});
+ const at=hours=>new Date(Date.now()-hours*3600000).toISOString();const info=JSON.stringify({temperature:'weather_api',humidity:'weather_api',rainfall:'missing',lightVal:'missing',provider:'测试天气接口',timeVerified:true,reason:'接口未提供实测降雨与光照'});
+ let readings=[{simTime:at(3),temperature:99,humidity:60,dataSource:'legacy_unknown'}, {simTime:at(2),temperature:20,humidity:null,rainfall:null,lightVal:null,dataSource:'weather_api',sourceInfo:info}, {simTime:at(1),temperature:null,humidity:null,rainfall:null,lightVal:null,dataSource:'unavailable',sourceInfo:JSON.stringify({reason:'测试：HTTP 403，未取得观测'})}, {simTime:at(0),temperature:22,humidity:61,rainfall:null,lightVal:null,dataSource:'weather_api',sourceInfo:info}];
+ await page.route('**/wxapi/farmer/me',r=>r.fulfill(ok({farmerId:7,farmerName:'天气来源测试'})));
+ await page.route('**/wxapi/plot/my/7',r=>r.fulfill(ok([{plotId:71,plotCode:'测试田',plotArea:1,soilType:'待确认',cropId:4,plotStatus:1}])));
+ await page.route('**/web/crop/all',r=>r.fulfill(ok([{cropId:4,cropName:'番茄'}])));
+ await page.route('**/wxapi/sim/trend/**',r=>r.fulfill(ok(readings)));
+ await page.route('**/web/ai/runs**',r=>r.fulfill(ok([])));
+ await page.route('**/wxapi/warn/my/7',r=>r.fulfill(ok([{warnId:1,plotId:71,warnKind:'气温偏高（参考）',dealFlag:0,environmentSource:'weather_api',observedAt:at(0),realVal:22,triggerVal:21},{warnId:2,plotId:71,warnKind:'干旱',dealFlag:0,environmentSource:'legacy_unknown',observedAt:at(0)},{warnId:3,plotId:71,warnKind:'气温偏高（参考）',dealFlag:0,environmentSource:'simulated',observedAt:at(0)}])));
+ await page.goto(base);await page.getByRole('button',{name:'选择测试田',exact:true}).click();await page.getByRole('button',{name:'环境',exact:true}).click();await page.locator('.field-environment').waitFor();
+ check('Weather source is visible beside field metrics',(await page.locator('.reading-source').innerText()).includes('区域天气接口'));
+ check('Missing rain is displayed as missing instead of zero',(await page.locator('.field-environment dl>div').nth(3).innerText()).includes('尚未采集'));
+ check('No measured light is fabricated',(await page.locator('.field-environment dl>div').nth(2).innerText()).includes('未提供'));
+ check('Chart separates legacy, available and missing intervals',await page.locator('.field-history-chart polyline').count()===3);
+ await page.getByRole('button',{name:'预警',exact:true}).click();check('Simulated and legacy warnings are excluded from active reference alerts',(await page.locator('.layer-summary[data-view=warning]').innerText()).includes('1 条待关注')&&(await page.locator('.layer-summary[data-view=warning]').innerText()).includes('2条历史'));
+ readings=readings.slice(0,3);await page.getByRole('button',{name:'选择测试田',exact:true}).click();await page.getByRole('button',{name:'环境',exact:true}).click();
+ await page.getByText('测试：HTTP 403，未取得观测',{exact:true}).waitFor();
+ check('Failed update is a visible gap while earlier records survive',(await page.locator('.reading-source').innerText()).includes('本次未取得观测值')&&(await page.locator('.field-environment dd').first().innerText()).includes('尚未采集')&&await page.locator('.field-history-chart svg').count()===1);
+ await page.setViewportSize({width:390,height:844});check('Source and missing-value descriptions fit a mobile screen',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ check('No runtime errors',errors.length===0);const output=path.resolve(__dirname,'../../../../doc/ui-review');fs.mkdirSync(output,{recursive:true});await page.screenshot({path:path.join(output,'weather-provenance-mobile.png'),fullPage:true});fs.writeFileSync(path.join(output,'weather-provenance-checks.json'),JSON.stringify({fixtureOnly:true,checks,errors},null,2));
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

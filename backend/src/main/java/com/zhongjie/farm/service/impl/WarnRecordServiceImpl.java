@@ -7,6 +7,7 @@ import com.zhongjie.farm.common.PageResult;
 import com.zhongjie.farm.entity.WarnRecord;
 import com.zhongjie.farm.mapper.WarnRecordMapper;
 import com.zhongjie.farm.service.WarnRecordService;
+import com.zhongjie.farm.service.WeatherSchema;
 import org.springframework.stereotype.Service;
 import javax.annotation.Resource;
 import java.util.Collections;
@@ -24,6 +25,7 @@ public class WarnRecordServiceImpl implements WarnRecordService {
 
     /** 预警记录数据访问层 */
     @Resource private WarnRecordMapper mapper;
+    @Resource private WeatherSchema schema;
 
     /**
      * 根据主键查询预警记录
@@ -33,6 +35,7 @@ public class WarnRecordServiceImpl implements WarnRecordService {
      */
     @Override
     public WarnRecord fetchById(Long id) {
+        schema.ensure();
         WarnRecord w = mapper.selectById(id);
         if (w == null) throw BizException.notFound("预警记录");
         return w;
@@ -50,6 +53,7 @@ public class WarnRecordServiceImpl implements WarnRecordService {
      */
     @Override
     public PageResult<WarnRecord> fetchPage(Long pid, String kind, Integer flag, int pn, int ps) {
+        schema.ensure();
         PageHelper.startPage(pn, ps);
         PageInfo<WarnRecord> pi = new PageInfo<>(mapper.selectPage(pid, kind, flag));
         return new PageResult<>(pi.getList(), pi.getTotal());
@@ -64,6 +68,7 @@ public class WarnRecordServiceImpl implements WarnRecordService {
     @Override
     public List<WarnRecord> fetchByFarmerPlots(List<Long> ids) {
         if (ids == null || ids.isEmpty()) return Collections.emptyList();
+        schema.ensure();
         return mapper.selectByPlotIds(ids);
     }
 
@@ -75,6 +80,7 @@ public class WarnRecordServiceImpl implements WarnRecordService {
      */
     @Override
     public int countUnhandled(List<Long> ids) {
+        if(ids!=null&&!ids.isEmpty())schema.ensure();
         return (ids == null || ids.isEmpty()) ? 0 : mapper.selectUnhandledCount(ids);
     }
 
@@ -85,6 +91,7 @@ public class WarnRecordServiceImpl implements WarnRecordService {
      */
     @Override
     public void finishWarn(Long id) {
+        schema.ensure();
         if (mapper.selectById(id).getDealFlag() != 0) throw BizException.wrongParam("已处理过");
         mapper.updateDealFlag(id, 1, new Date(), null);
     }

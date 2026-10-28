@@ -13,7 +13,10 @@
     "format": "prettier --write src vite.config.ts scripts/verify-ui.cjs",
     "preview": "vite preview",
     "test:v2": "node scripts/verify-agent-v2.cjs",
-    "test:v3": "node scripts/verify-agent-v3.cjs"
+    "test:v3": "node scripts/verify-agent-v3.cjs",
+    "test:fields": "node scripts/verify-fields.cjs",
+    "test:weather": "node scripts/verify-weather.cjs",
+    "test:login": "node scripts/verify-login-home.cjs"
   },
   "dependencies": {
     "dompurify": "^3.4.17",

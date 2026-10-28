@@ -547,6 +547,16 @@
 }
 
 /* The inspector takes layout space rather than covering the canvas. */
+.field-record-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.field-record-actions .button {
+  font-size: 12px;
+  padding: 10px 12px;
+  text-decoration: none;
+}
 .farm-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -845,4 +855,29 @@
     width: 100%;
     margin: 4px 0 0;
   }
+}
+
+.scene-quick-data {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  padding: 18px 0;
+  border-top: 1px solid #e0e7da;
+  font-size: 12px;
+  color: #718274;
+}
+.scene-quick-data span {
+  display: grid;
+  gap: 8px;
+}
+.scene-quick-data b {
+  font-size: 20px;
+  color: #295442;
+}
+.scene-quick-data a,
+.scene-quick-data small {
+  grid-column: 1/-1;
+}
+.scene-quick-data a {
+  color: #295442;
 }

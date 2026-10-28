@@ -12,6 +12,10 @@ import java.util.Date;
  */
 @Data
 public class SimWeather {
+    /** weather_api / simulated / unavailable / legacy_unknown */
+    private String dataSource;
+    /** Per-metric sources, provider timestamps and missing-data reasons; never contains credentials. */
+    private String sourceInfo;
     /** 气象ID */
     private Long weatherId;
     /** 地块ID */

@@ -18,6 +18,7 @@ export interface FarmWorld {
   select(key: number, focus?: boolean): void;
   lighting(value: "day" | "sunset"): void;
   overview(): void;
+  intro(): void;
   overhead(): void;
   zoom(factor: number): void;
   preview(crop: string, key?: number): void;
@@ -56,7 +57,8 @@ export function createFarmWorld(
   const camera = new T.PerspectiveCamera(39, 1, 0.1, 180);
   const controls = new OrbitControls(camera, renderer.domElement);
   let exploring = false;
-  controls.touches.ONE = null;
+  // Horizontal touch drags orbit; pan-y lets the browser keep vertical page scrolling.
+  controls.touches.ONE = T.TOUCH.ROTATE;
   controls.touches.TWO = T.TOUCH.DOLLY_ROTATE;
   renderer.domElement.style.touchAction = "pan-y";
   function wheel(event: WheelEvent) {
@@ -79,15 +81,17 @@ export function createFarmWorld(
     passive: false,
   });
   controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
+  controls.dampingFactor = 0.14;
   controls.minDistance = 12;
   controls.maxDistance = 73;
   controls.minPolarAngle = 0.12;
   controls.maxPolarAngle = Math.PI / 2.15;
-  controls.maxTargetRadius = 18;
-  controls.rotateSpeed = 0.65;
+  controls.screenSpacePanning = false;
+  controls.rotateSpeed = 1.05;
   controls.zoomSpeed = 0.8;
-  controls.panSpeed = 0.7;
+  controls.panSpeed = 1;
+  controls.mouseButtons.LEFT = T.MOUSE.ROTATE;
+  controls.mouseButtons.RIGHT = T.MOUSE.PAN;
   const ambient = new T.HemisphereLight("#e5f5ff", "#a49860", 2.4);
   scene.add(ambient);
   const sun = new T.DirectionalLight("#fff1cd", 3.2);
@@ -537,6 +541,9 @@ export function createFarmWorld(
     visible = true;
   let previous = 0,
     elapsed = 0;
+  const panMin = new T.Vector3(-17, 0, -13);
+  const panMax = new T.Vector3(17, 0, 13);
+  const panCorrection = new T.Vector3();
   function render(now: number) {
     if (disposed || !running || !visible || document.hidden) {
       frame = 0;
@@ -570,8 +577,12 @@ export function createFarmWorld(
         camera.position.z - (g.parent!.position.z + 2.55),
       );
     });
-    controls.target.clamp(new T.Vector3(-17, 0, -13), new T.Vector3(17, 0, 13));
     controls.update();
+    // Stop the camera and target together at the farm edge, without tilting the view.
+    panCorrection.copy(controls.target);
+    controls.target.clamp(panMin, panMax);
+    panCorrection.sub(controls.target);
+    camera.position.sub(panCorrection);
     if (pointerInside && (hoverDirty || flight)) {
       raycaster.setFromCamera(mouse, camera);
       const hit = raycaster.intersectObjects(pickables, false)[0];
@@ -619,6 +630,16 @@ export function createFarmWorld(
     overview() {
       fly(defaultPosition(), new T.Vector3());
     },
+    intro() {
+      if (!moving) return;
+      camera.position
+        .copy(defaultPosition())
+        .applyAxisAngle(new T.Vector3(0, 1, 0), 0.45)
+        .multiplyScalar(1.18);
+      controls.target.set(0, 0, 0);
+      controls.update();
+      fly(defaultPosition(), new T.Vector3());
+    },
     overhead() {
       fly(new T.Vector3(0, 44, 0.5), new T.Vector3());
     },
@@ -648,7 +669,7 @@ export function createFarmWorld(
     },
     explore(value) {
       exploring = value;
-      controls.touches.ONE = value ? T.TOUCH.ROTATE : null;
+      controls.touches.ONE = T.TOUCH.ROTATE;
       renderer.domElement.style.touchAction = value ? "none" : "pan-y";
     },
     dispose() {

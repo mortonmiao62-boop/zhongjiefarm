@@ -39,8 +39,15 @@ fs.mkdirSync(output, { recursive: true });
     const canvas = page.locator('.three-stage canvas');
     await canvas.scrollIntoViewIfNeeded(); await page.waitForTimeout(1000);
     const full = await canvas.boundingBox();
-    await page.mouse.move(full.x + full.width * .433, full.y + full.height * .34);
-    await page.waitForFunction(() => document.querySelector('.scene-hover-info')?.textContent.includes('南边的番茄田'));
+    let tomatoPoint;
+    for(const y of [.3,.4,.5,.6,.7]) {
+      for(const x of [.3,.4,.5,.6,.7]) {
+        await page.mouse.move(full.x+full.width*x,full.y+full.height*y);await page.waitForTimeout(80);
+        if(await page.evaluate(()=>document.querySelector('.scene-hover-info')?.textContent.includes('南边的番茄田'))){tomatoPoint={x,y};break;}
+      }
+      if(tomatoPoint)break;
+    }
+    check('Tomato field remains reachable in the current viewport',!!tomatoPoint);
     check('Hover identifies the field outside the canvas', (await page.locator('.scene-hover-info').innerText()).includes('南边的番茄田'));
     const daylight = await canvas.screenshot();
     await page.getByRole('button', {name:'暖夕', exact:true}).click();
@@ -50,7 +57,7 @@ fs.mkdirSync(output, { recursive: true });
     await page.getByRole('button', {name:'晴日', exact:true}).click();
     await canvas.scrollIntoViewIfNeeded();
     const clickArea = await canvas.boundingBox();
-    await page.mouse.click(clickArea.x + clickArea.width * .433, clickArea.y + clickArea.height * .34);
+    await page.mouse.click(clickArea.x + clickArea.width * tomatoPoint.x, clickArea.y + clickArea.height * tomatoPoint.y);
     await page.waitForTimeout(250);
     check('Clicking the 3D field selects its real record', (await page.locator('.scene-selection').innerText()).includes('南边的番茄田'));
     await page.getByRole('button', {name:'返回全景', exact:true}).click();
@@ -82,6 +89,20 @@ fs.mkdirSync(output, { recursive: true });
     await page.mouse.move(rect.x+rect.width*.5,rect.y+rect.height*.5); await page.mouse.down();
     await page.mouse.move(rect.x+rect.width*.6,rect.y+rect.height*.53,{steps:10}); await page.mouse.up(); await page.waitForTimeout(400);
     check('Drag rotates the rendered scene', !start.equals(await canvas.screenshot()));
+    async function checkDrag(name, dx, dy, button='left') {
+      await page.getByRole('button',{name:'返回全景',exact:true}).click();
+      await canvas.scrollIntoViewIfNeeded();await page.mouse.move(0,0);await page.waitForTimeout(900);
+      const area=await canvas.boundingBox(),before=await canvas.screenshot();
+      const cx=area.x+area.width*.5,cy=area.y+area.height*.5;
+      await page.mouse.move(cx,cy);await page.mouse.down({button});
+      await page.mouse.move(cx+dx,cy+dy,{steps:16});await page.mouse.up({button});
+      await page.mouse.move(0,0);await page.waitForTimeout(700);
+      check(name,!before.equals(await canvas.screenshot()));
+    }
+    await checkDrag('Pure horizontal mouse drag rotates the farm',120,0);
+    await checkDrag('Pure vertical mouse drag changes the viewing angle',0,-65);
+    await checkDrag('Right drag pans horizontally',90,0,'right');
+    await checkDrag('Right drag pans vertically across the ground',0,65,'right');
     check('Text stays outside canvas after zoom and drag', await textOutsideCanvas());
     await page.getByRole('button',{name:'环境',exact:true}).click();
     check('Environment layer is selectable', await page.getByRole('button',{name:'环境',exact:true}).getAttribute('aria-pressed') === 'true');
@@ -147,6 +168,14 @@ fs.mkdirSync(output, { recursive: true });
     await touchCanvas.scrollIntoViewIfNeeded();
     const touchArea = await touchCanvas.boundingBox();
     const client = await touchPage.context().newCDPSession(touchPage);
+    await touchPage.waitForTimeout(900);
+    const touchBefore=await touchCanvas.screenshot();
+    const horizontalStart=touchArea.x+touchArea.width*.25,horizontalY=Math.min(650,touchArea.y+touchArea.height*.5);
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:horizontalStart,y:horizontalY,id:2}]});
+    for(let step=1;step<=10;step++){await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:horizontalStart+step*12,y:horizontalY,id:2}]});await touchPage.waitForTimeout(25);}
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await touchPage.waitForTimeout(600);
+    check('Single-finger horizontal touch rotates without requiring roaming',!touchBefore.equals(await touchCanvas.screenshot()));
+    check('Touch rotation does not accidentally select a field',await touchPage.locator('.field-details').count()===0);
     const y = Math.min(700, touchArea.y + 350), x = touchArea.x + touchArea.width / 2;
     const touchScroll = await touchPage.evaluate(()=>scrollY);
     await client.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[{x,y,id:1}]});
