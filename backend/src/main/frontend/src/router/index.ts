@@ -5,6 +5,11 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     {
+      path: "/register",
+      name: "register",
+      component: () => import("../views/Login.vue"),
+    },
+    {
       path: "/login",
       name: "login",
       component: () => import("../views/Login.vue"),
@@ -39,8 +44,8 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const user = useUserStore();
   if (!user.checked) await user.fetchMe();
-  if (!user.farmer && to.path !== "/login")
+  if (!user.farmer && !["/login", "/register"].includes(to.path))
     return { path: "/login", query: { redirect: to.fullPath } };
-  if (user.farmer && to.path === "/login") return "/";
+  if (user.farmer && ["/login", "/register"].includes(to.path)) return "/";
 });
 export default router;

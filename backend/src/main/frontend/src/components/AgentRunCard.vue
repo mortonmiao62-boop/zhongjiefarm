@@ -309,7 +309,7 @@ function pretty(text: string) {
             :disabled="busy"
             @click="emit('record-action', index)"
           >
-            记录这一步的实际情况
+            记录执行情况
           </button>
         </li>
       </ol>

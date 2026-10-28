@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useUserStore } from "../stores/user";
 import LoginForm from "../components/LoginForm.vue";
+import RegisterForm from "../components/RegisterForm.vue";
 import type { FarmWorld } from "../components/farmWorld";
 const host = ref<HTMLElement>(),
   user = useUserStore(),
   route = useRoute(),
   router = useRouter();
+const registering = computed(() => route.path === "/register");
 let world: FarmWorld | undefined,
   disposed = false;
 watch(
@@ -66,14 +68,48 @@ onBeforeUnmount(() => {
         <p>每一季，都有新的生长。</p>
       </div>
     </div>
-    <section class="login-card" aria-label="登录种界">
+    <section
+      class="login-card"
+      :aria-label="registering ? '注册种界' : '登录种界'"
+    >
       <a class="login-brand" href="#/login">种界<span>ZHONGJIE</span></a>
       <div class="login-welcome">
-        <h1>回到你的农田</h1>
-        <p>你的农田，心中有数。</p>
+        <h1>{{ registering ? "创建账号" : "回到你的农田" }}</h1>
       </div>
-      <LoginForm />
-      <p class="login-register">还没有账号？<a href="/register">注册</a></p>
+      <RegisterForm
+        v-if="registering"
+        @registered="
+          router.replace({
+            path: '/login',
+            query: {
+              registered: '1',
+              ...(typeof route.query.redirect === 'string'
+                ? { redirect: route.query.redirect }
+                : {}),
+            },
+          })
+        "
+      />
+      <template v-else
+        ><p v-if="route.query.registered === '1'" role="status">
+          注册成功，请登录
+        </p>
+        <LoginForm
+      /></template>
+      <p class="login-register">
+        <router-link
+          :to="{
+            path: registering ? '/login' : '/register',
+            query:
+              typeof route.query.redirect === 'string'
+                ? { redirect: route.query.redirect }
+                : {},
+          }"
+          >{{
+            registering ? "已有账号？登录" : "还没有账号？注册"
+          }}</router-link
+        >
+      </p>
     </section>
   </main>
 </template>

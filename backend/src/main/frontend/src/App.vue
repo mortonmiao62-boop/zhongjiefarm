@@ -46,7 +46,7 @@ async function logout() {
 }
 </script>
 <template>
-  <router-view v-if="route.path === '/login'" />
+  <router-view v-if="route.path === '/login' || route.path === '/register'" />
   <div v-else-if="user.farmer" class="workspace" :data-page="route.name">
     <button
       v-if="menuOpen"
@@ -96,13 +96,15 @@ async function logout() {
         <div v-if="farm.loading" class="page-loading" role="status">
           正在加载…
         </div>
-        <router-view v-else v-slot="{ Component }"
-          ><KeepAlive
-            ><component
-              :is="Component"
-              :key="String(route.name) + user.farmer.farmerId"
-              @login="router.push('/login')" /></KeepAlive
-        ></router-view>
+        <div v-show="!farm.loading">
+          <router-view v-slot="{ Component }"
+            ><KeepAlive
+              ><component
+                :is="Component"
+                :key="String(route.name) + user.farmer.farmerId"
+                @login="router.push('/login')" /></KeepAlive
+          ></router-view>
+        </div>
       </main>
     </div>
   </div>

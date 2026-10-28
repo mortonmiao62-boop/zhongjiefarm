@@ -273,9 +273,10 @@ async function selectRun(r: AgentRun) {
   }
 }
 watch(
-  [() => route.query.run, () => user.farmer?.farmerId],
+  [() => route.query.run, () => user.farmer?.farmerId, () => route.path],
   async ([id, fid]) => {
     if (
+      route.path !== "/assistant" ||
       typeof id !== "string" ||
       !fid ||
       route.query.mode === "planting" ||
@@ -286,7 +287,12 @@ watch(
     const v = version;
     try {
       const r = await runs.get(id);
-      if (v === version && route.query.run === id) await selectRun(r);
+      if (
+        v === version &&
+        route.path === "/assistant" &&
+        route.query.run === id
+      )
+        await selectRun(r);
     } catch (e) {
       if (v === version) error.value = (e as Error).message;
     }
@@ -383,6 +389,9 @@ function enter(e: KeyboardEvent) {
     <section class="agent-toolbar">
       <div>
         <h1>农事助手<span class="small-ai-badge">AI</span></h1>
+        <router-link v-if="farm.selected" to="/" class="text-link"
+          >返回农田 · {{ farm.selected.plotCode }}</router-link
+        >
       </div>
       <button class="button secondary" :disabled="working" @click="reset">
         <Icon name="plus" :size="16" />新对话
@@ -519,18 +528,11 @@ function enter(e: KeyboardEvent) {
               </button>
             </div>
           </form>
-          <p class="composer-hint">
-            {{
-              user.farmer
-                ? "建议给你自己使用，可保存观察清单、记录变化并继续提问。"
-                : "登录后开始分析。资料覆盖番茄、小麦与玉米，建议需结合地区与生育期。"
-            }}
-          </p>
         </div>
       </div>
       <aside class="context-panel">
         <section class="field-shortcuts">
-          <h3>田块资料与农事记录</h3>
+          <h3>田块资料</h3>
 
           <div>
             <button
@@ -553,8 +555,7 @@ function enter(e: KeyboardEvent) {
             >添加第一块田 →</router-link
           >
         </section>
-        <span class="eyebrow">IN CONTEXT</span>
-        <h3>这次关注哪块田</h3>
+        <h3>选择田块</h3>
         <label class="context-selector"
           ><Icon name="leaf" :size="19" /><select
             :value="farm.selectedId"
@@ -570,18 +571,10 @@ function enter(e: KeyboardEvent) {
             </option>
           </select></label
         >
-        <p class="small-label">
-          环境表包含模拟数据，分析中会标明来源。非番茄地块不会套用番茄知识。
-        </p>
         <div class="context-divider"></div>
-        <span class="eyebrow">RECENT TASKS</span>
-        <h3>最近的任务</h3>
+        <h3>历史任务</h3>
         <p v-if="!history.length" class="small-label">
-          {{
-            user.farmer
-              ? "完成一次分析后，记录会保存在这里。"
-              : "登录后查看自己的任务。"
-          }}
+          {{ user.farmer ? "暂无任务" : "登录后查看自己的任务。" }}
         </p>
         <div class="run-history">
           <button
@@ -596,9 +589,12 @@ function enter(e: KeyboardEvent) {
           </button>
         </div>
         <div class="context-divider"></div>
-        <p class="small-label">
-          普通诊断照片仅用于本次推理；现场补拍的压缩照片受保护保存，供本账号回看。任务、证据和已确认的工单保存在服务端。
-        </p>
+        <details class="small-label">
+          <summary>照片与记录说明</summary>
+          <p>
+            普通诊断照片仅用于本次推理；现场补拍照片受保护保存，供本人回看。任务与证据保存在服务端。
+          </p>
+        </details>
       </aside>
     </div>
   </div>

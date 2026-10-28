@@ -16,6 +16,23 @@ const farm = useFarmStore(),
   router = useRouter(),
   route = useRoute(),
   user = useUserStore();
+watch(
+  [() => route.path, () => farm.loading, () => farm.plots.length],
+  () => {
+    if (
+      route.path === "/" &&
+      !farm.loading &&
+      !farm.error &&
+      !farm.plots.length &&
+      !route.query.previewRun
+    )
+      void router.replace({
+        path: "/fields",
+        query: { new: "1", tab: "profile", onboarding: "1" },
+      });
+  },
+  { immediate: true },
+);
 
 const focusKey = computed(() => {
   const id = Number(route.query.plot);
@@ -135,6 +152,7 @@ function recommend(virtual: boolean) {
       "
     />
     <FarmScene
+      v-if="farm.plots.length"
       :focus-key="focusKey"
       :recommendation="recommendation"
       @recommend="recommend"

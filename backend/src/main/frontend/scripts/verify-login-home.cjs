@@ -35,6 +35,26 @@ const base=process.env.PREVIEW_URL||'http://127.0.0.1:5185/ai/';
   check('Mobile login uses lightweight static background',await page.locator('.login-world canvas').count()===0);
   check('Mobile login fits the screen',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.goto(base+'#/');await page.locator('.login-card').waitFor();check('Protected homepage stays protected after logout',page.url().includes('/login'));
+  let submissions=0;
+  await page.route('**/web/farmer/add',async r=>{
+    submissions++;
+    const body=r.request().postDataJSON();
+    assert.equal(body.farmerName,'新农户');assert.equal(body.phone,'13900000000');
+    assert.deepEqual(Object.keys(body).sort(),['farmerName','loginPass','phone']);
+    return r.fulfill(submissions===1?{status:200,contentType:'application/json',body:'{"code":400,"msg":"手机号已存在"}'}:ok(8));
+  });
+  await page.getByRole('link',{name:'还没有账号？注册'}).click();await page.getByRole('heading',{name:'创建账号'}).waitFor();
+  check('Registration stays in the new layout',page.url().includes('#/register')&&await page.locator('.sidebar').count()===0);
+  await page.getByLabel('姓名',{exact:true}).fill('新农户');await page.getByLabel('手机号',{exact:true}).fill('13900000000');
+  await page.getByLabel('设置密码').fill('test-register-only');await page.getByLabel('确认密码').fill('different-password');await page.getByRole('button',{name:'注册',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'两次密码不一致'}).waitFor();check('Password mismatch never submits',submissions===0);
+  await page.getByLabel('确认密码').fill('test-register-only');await page.getByRole('button',{name:'注册',exact:true}).click();await page.getByRole('alert').filter({hasText:'手机号已存在'}).waitFor();
+  check('Failed registration retains input',(await page.getByLabel('姓名',{exact:true}).inputValue())==='新农户');
+  await page.getByRole('button',{name:'注册',exact:true}).click();await page.getByRole('status').filter({hasText:'注册成功，请登录'}).waitFor();
+  check('Registration returns to login without automatically signing in',!authenticated&&page.url().includes('#/login'));
+  await page.goto(base+'#/diagnose');await page.getByRole('heading',{name:'回到你的农田'}).waitFor();
+  await page.getByRole('link',{name:'还没有账号？注册'}).click();await page.getByRole('link',{name:'已有账号？登录'}).click();
+  check('Authentication links preserve the requested destination',page.url().includes('redirect=/diagnose')||page.url().includes('redirect=%2Fdiagnose'));
   check('No browser runtime errors',errors.length===0);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

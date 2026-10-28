@@ -32,6 +32,10 @@ function addField() {
   void router.push({ path: "/fields", query: { tab: "profile", new: "1" } });
 }
 function fieldSaved(id: number) {
+  if (route.query.onboarding === "1") {
+    void router.replace({ path: "/", query: { plot: String(id) } });
+    return;
+  }
   void router.replace({
     path: "/fields",
     query: { plot: String(id), tab: "profile" },
@@ -89,9 +93,7 @@ onActivated(() => {
   <div class="my-fields-page">
     <header class="fields-heading">
       <div>
-        <span class="eyebrow">MY FIELDS · 我的农事空间</span>
-        <h2>我的田块</h2>
-        <p>田块资料、记农事和历史记录，都在这里。</p>
+        <h2>农事记录</h2>
       </div>
       <button v-if="user.farmer" class="button primary" @click="addField">
         ＋ 添加田块
@@ -106,9 +108,15 @@ onActivated(() => {
     </section>
     <template v-else>
       <div v-if="!farm.plots.length" class="fields-empty">
-        <h3>从你的第一块田开始。</h3>
-        <p>先填名称、面积和作物；不清楚的土壤或种植条件可以如实填写待确认。</p>
+        <h3>添加第一块田</h3>
+        <p>填写名称、面积和作物，未知项可留空。</p>
       </div>
+      <router-link
+        v-if="farm.selected && !creating"
+        class="fields-ask"
+        :to="{ path: '/', query: { plot: String(farm.selectedId) } }"
+        >在农田中查看 ↗</router-link
+      >
       <div class="fields-layout">
         <aside
           v-if="farm.plots.length"
@@ -167,7 +175,7 @@ onActivated(() => {
               path: '/assistant',
               query: { plot: String(farm.selectedId) },
             }"
-            >带着这块田的信息，问问农事助手 →</router-link
+            >问助手 →</router-link
           >
         </section>
       </div>

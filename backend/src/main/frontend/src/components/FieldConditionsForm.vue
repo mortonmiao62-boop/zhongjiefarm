@@ -79,9 +79,7 @@ async function save() {
 <template>
   <details class="field-conditions" :open="props.expanded">
     <summary>维护田块条件 · 地区、生育期与水源</summary>
-    <p>
-      填写你确定的信息，未知可留空。生育期是本次自报，不会按日历自动推算；更换作物后需重新核对。
-    </p>
+    <p>未知项可留空；更换作物后请核对。</p>
     <p v-if="updatedAt" class="small-label">
       本次作物条件更新于 {{ new Date(updatedAt).toLocaleString("zh-CN") }}
     </p>

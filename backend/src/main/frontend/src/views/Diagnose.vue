@@ -51,26 +51,17 @@ async function run() {
   <div class="diagnose-page page-enter">
     <section class="page-heading">
       <div>
-        <span class="eyebrow">A CLOSER LOOK</span>
-        <h1>从一片叶子，读懂生长。</h1>
-        <p>带上你的作物照片，一起看看那些不寻常的变化。</p>
+        <h1>拍照问诊</h1>
       </div>
-      <span class="outlined-label"
-        ><Icon name="camera" :size="16" />作物诊室</span
-      >
     </section>
     <div class="diagnose-grid">
       <section class="upload-panel">
         <div class="panel-heading">
-          <h2><span class="step-number">01</span> 看看作物的样子</h2>
-          <span class="small-label">PHOTO</span>
+          <h2><span class="step-number">01</span> 上传照片</h2>
         </div>
         <ImageUpload :disabled="busy" @change="onImage" />
         <div class="photo-tips">
-          <h3>一张好照片，能说明更多。</h3>
-          <p>
-            自然光下对准异常叶片，保持清晰。建议同时观察叶背和整株状态，避免滤镜与过度曝光。
-          </p>
+          <p>拍清异常部位，避免滤镜和过曝。</p>
         </div>
         <button
           class="button primary diagnose-run"
@@ -78,11 +69,7 @@ async function run() {
           @click="run"
         >
           <Icon :name="busy ? 'clock' : 'spark'" :size="18" />{{
-            busy
-              ? "正在观察作物，请稍候…"
-              : user.farmer
-                ? "分析这张照片"
-                : "登录并分析照片"
+            busy ? "分析中…" : user.farmer ? "分析这张照片" : "登录并分析照片"
           }}<Icon v-if="!busy" name="arrow" :size="18" />
         </button>
         <p v-if="error" class="error-banner" role="alert">
@@ -91,13 +78,11 @@ async function run() {
       </section>
       <section class="diagnosis-panel">
         <div class="panel-heading">
-          <h2><span class="step-number">02</span> 留意这些信号</h2>
-          <span class="small-label">OBSERVATIONS</span>
+          <h2><span class="step-number">02</span> 分析结果</h2>
         </div>
         <div v-if="busy" class="diagnosis-empty" role="status">
           <span class="loading-orbit"></span>
-          <h3>正在观察叶片与植株特征</h3>
-          <p>分析完成后，会在这里展示症状判断与建议。</p>
+          <h3>正在分析…</h3>
         </div>
         <div v-else-if="result" class="diagnosis-result">
           <MessageBubble role="assistant" :content="result" />
@@ -112,27 +97,14 @@ async function run() {
             ><span class="scan-corner bl"></span
             ><span class="scan-corner br"></span>
           </div>
-          <span class="eyebrow">EVERY LEAF TELLS A STORY</span>
-          <h3>答案，藏在细节里。</h3>
-          <p>
-            上传一张照片后，助手会帮你梳理<br />可见症状、可能原因和下一步观察建议。
-          </p>
-          <div class="observation-tags">
-            <span>症状观察</span><span>原因分析</span><span>处理建议</span>
-          </div>
+          <h3>等待上传照片</h3>
         </div>
       </section>
     </div>
     <div class="diagnose-note">
       <Icon name="book" :size="20" />
-      <div>
-        <b>照片只是线索，田里的情况同样重要。</b>
-        <p>
-          诊断后，可以回到农事助手，补充作物生长阶段、最近的施肥和浇水情况。
-        </p>
-      </div>
       <button class="text-link" @click="continueWithAgent">
-        {{ image ? "带上照片，结合地块分析" : "找助手聊聊" }}
+        {{ image ? "结合田块问助手" : "问助手" }}
         <Icon name="arrow" :size="16" />
       </button>
     </div>

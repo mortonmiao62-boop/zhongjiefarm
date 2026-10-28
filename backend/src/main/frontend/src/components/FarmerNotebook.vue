@@ -174,7 +174,7 @@ async function saveRecord() {
     if (id === farm.selectedId) {
       await load();
       savedAdvice.value = related || "";
-      message.value = "已保存。下一次分析会读取这条记录，旧分析不会自动改写。";
+      message.value = related ? "已保存，可请助手复查" : "农事记录已保存";
     }
   } catch (e) {
     error.value = (e as Error).message;
@@ -273,18 +273,6 @@ async function saveCorrection() {
     :class="{ 'standalone-notebook': props.standalone }"
   >
     <summary v-if="!props.standalone">我的地块与农事记录</summary>
-    <p v-if="props.standalone">
-      {{
-        props.section === "record"
-          ? "记录实际操作与观察；还没有做的事，也可以如实说明。"
-          : props.section === "history"
-            ? "按时间回看农事和资料变化。补充更正会保留原记录。"
-            : "维护田块资料和已确认的种植条件，供下次分析读取。"
-      }}
-    </p>
-    <p v-else>
-      助手会读取你的地块登记与已填写的农事记录，包含旧项目中的历史记录。未填写不代表没有做过。环境记录可能为模拟数据，不能当作土壤实测。
-    </p>
     <p v-if="!user.farmer">登录后可登记自己的地块和日常农事。</p>
     <template v-else>
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
@@ -305,7 +293,7 @@ async function saveCorrection() {
         :disabled="props.disabled"
         @click="emit('continue', savedAdvice)"
       >
-        带着这条记录继续提问
+        请助手复查
       </button>
       <form
         v-if="
@@ -360,7 +348,7 @@ async function saveCorrection() {
           class="button primary"
           :disabled="busy || props.disabled || !description.trim()"
         >
-          保存农事记录
+          {{ busy ? "保存中…" : "保存农事记录" }}
         </button>
       </form>
       <details

@@ -22,12 +22,14 @@ function readingValue(value: unknown, unit: string) {
     <p class="reading-source">
       {{ farm.demo ? "演示样本，非实时采集" : weatherSource(reading) }}
     </p>
-    <p v-if="weatherMetadata(reading).reason">
-      {{ weatherMetadata(reading).reason }}
-    </p>
+    <details v-if="weatherMetadata(reading).reason">
+      <summary>来源说明</summary>
+      <p>
+        {{ weatherMetadata(reading).reason }}
+      </p>
+    </details>
     <p v-if="weatherMetadata(reading).location">
-      返回地区：{{ weatherMetadata(reading).location }} ·
-      区域参考，不是本田块传感器实测
+      返回地区：{{ weatherMetadata(reading).location }} · 区域参考
     </p>
     <p v-if="observationAge(reading, farm.freshnessNow)" role="status">
       {{ observationAge(reading, farm.freshnessNow) }}

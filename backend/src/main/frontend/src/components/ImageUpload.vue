@@ -122,7 +122,7 @@ function compressImage(file: File): Promise<string> {
     <template v-else
       ><div class="hint">
         <div class="ico"><Icon name="upload" :size="34" /></div>
-        <p>把作物照片拖到这里<br />也可以点击下方按钮选择</p>
+        <p>拖入照片，或点击选择</p>
       </div>
       <button
         type="button"
