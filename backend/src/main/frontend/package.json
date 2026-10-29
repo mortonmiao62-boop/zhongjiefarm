@@ -16,7 +16,8 @@
     "test:v3": "node scripts/verify-agent-v3.cjs",
     "test:fields": "node scripts/verify-fields.cjs",
     "test:weather": "node scripts/verify-weather.cjs",
-    "test:login": "node scripts/verify-login-home.cjs"
+    "test:login": "node scripts/verify-login-home.cjs",
+    "test:layout": "node scripts/verify-demo-layout.cjs"
   },
   "dependencies": {
     "dompurify": "^3.4.17",

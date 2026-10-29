@@ -25,7 +25,7 @@ const warningPlots = computed(() =>
   farm.plots.filter((p) => farm.pending.some((w) => w.plotId === p.plotId)),
 );
 const planningPlots = computed(() =>
-  farm.plots.filter((p) => p.plotStatus !== 1),
+  farm.plots.filter((p) => p.plotStatus !== 1).slice(0, 1),
 );
 </script>
 <template>
@@ -82,7 +82,11 @@ const planningPlots = computed(() =>
       >
         {{ plot.plotCode }} <span>休耕地 →</span>
       </button>
-      <button class="layer-plot-link" @click="emit('choose', -1)">
+      <button
+        v-if="!planningPlots.length"
+        class="layer-plot-link"
+        @click="emit('choose', -1)"
+      >
         示意预留空地 <span>外观试种 →</span>
       </button>
       <p>推荐、比较与保存由农事助手完成，预览不会执行种植。</p>

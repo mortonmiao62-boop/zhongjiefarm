@@ -11,6 +11,7 @@ import {
   onDeactivated,
 } from "vue";
 import { useFarmStore } from "../stores/farm";
+import { useUserStore } from "../stores/user";
 import { weatherSource } from "../utils/environment";
 import FarmLayerPanel from "./FarmLayerPanel.vue";
 import FarmEnvironmentPanel from "./FarmEnvironmentPanel.vue";
@@ -18,6 +19,7 @@ import type { FarmWorld, SceneField } from "./farmWorld";
 import type { PlantingPreview } from "../api/runs";
 import "./sunnyFarm.css";
 const farm = useFarmStore();
+const user = useUserStore();
 const props = defineProps<{
   recommendation?: PlantingPreview;
   taskPhase?: string;
@@ -108,10 +110,39 @@ const fromAgent = computed(
     props.recommendation.cropName === preview.value &&
     (props.recommendation.plotId ?? -1) === previewKey.value,
 );
-const pages = computed(() => Math.max(1, Math.ceil(farm.plots.length / 5)));
-const plots = computed(() =>
-  farm.plots.slice(page.value * 5, page.value * 5 + 5),
-);
+function cropOrder(id: number) {
+  const name = farm.cropName(id);
+  return /番茄|西红柿/.test(name)
+    ? 0
+    : /小麦/.test(name)
+      ? 1
+      : /玉米/.test(name)
+        ? 2
+        : 3;
+}
+const planted = computed(() => {
+  const rows = farm.plots
+    .filter((p) => p.plotStatus === 1 && !/黄瓜/.test(farm.cropName(p.cropId)))
+    .sort((a, b) => cropOrder(a.cropId) - cropOrder(b.cropId));
+  if (!user.farmer?.showcase) return rows;
+  const grouped = new Map<number, (typeof rows)[number]>();
+  for (const row of rows) {
+    const key = cropOrder(row.cropId);
+    if (
+      !grouped.has(key) ||
+      row.plotId === props.focusKey ||
+      (props.focusKey == null && row.plotId === farm.selectedId)
+    )
+      grouped.set(key, row);
+  }
+  return [...grouped.values()];
+});
+const emptyPlot = computed(() => farm.plots.find((p) => p.plotStatus !== 1));
+const pages = computed(() => Math.max(1, Math.ceil(planted.value.length / 3)));
+const plots = computed(() => [
+  ...planted.value.slice(page.value * 3, page.value * 3 + 3),
+  ...(emptyPlot.value ? [emptyPlot.value] : []),
+]);
 const fields = computed<SceneField[]>(() => [
   ...plots.value.map((p) => ({
     key: p.plotId,
@@ -150,16 +181,21 @@ const fields = computed<SceneField[]>(() => [
               : "点击读取环境记录"
             : undefined,
   })),
-  {
-    key: -1,
-    name: "下一季的可能",
-    crop: "",
-    fallow: true,
-    warning: false,
-    virtual: true,
-    accent: layer.value === "planning" ? "#b5a0d2" : undefined,
-    badge: layer.value === "planning" ? "示意空地 · 点击推荐作物" : undefined,
-  },
+  ...(!emptyPlot.value
+    ? [
+        {
+          key: -1,
+          name: "下一季的可能",
+          crop: "",
+          fallow: true,
+          warning: false,
+          virtual: true,
+          accent: layer.value === "planning" ? "#b5a0d2" : undefined,
+          badge:
+            layer.value === "planning" ? "示意空地 · 点击推荐作物" : undefined,
+        },
+      ]
+    : []),
 ]);
 const selectedKey = computed(() =>
   vacant.value ? -1 : (farm.selectedId ?? -2),
@@ -275,8 +311,8 @@ watch(
   () => farm.selectedId,
   (id) => {
     vacant.value = false;
-    const i = farm.plots.findIndex((p) => p.plotId === id);
-    if (i >= 0) page.value = Math.floor(i / 5);
+    const i = planted.value.findIndex((p) => p.plotId === id);
+    if (i >= 0) page.value = Math.floor(i / 3);
     world.value?.select(id ?? -2);
   },
 );
@@ -657,8 +693,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="browser-heading">
         <span
-          >田块
-          <small>{{ farm.plots.length }} 块地 + 1 块示意预留地</small></span
+          >田块 <small>{{ planted.length }} 块种植田 · 1 块空地</small></span
         ><button :aria-pressed="flat" @click="flat = !flat">
           {{ flat ? "返回 3D 场景" : "平面列表" }}
         </button>
@@ -682,7 +717,7 @@ onBeforeUnmount(() => {
           ></i
           ><span
             ><small
-              >{{ String(page * 5 + i + 1).padStart(2, "0") }} /
+              >{{ String(page * 3 + i + 1).padStart(2, "0") }} /
               {{
                 p.plotStatus === 1 ? farm.cropName(p.cropId) : "休耕地"
               }}</small
@@ -695,6 +730,7 @@ onBeforeUnmount(() => {
           >
         </button>
         <button
+          v-if="!emptyPlot"
           class="field-chip vacant-chip"
           :class="{ selected: vacant }"
           :aria-pressed="vacant"

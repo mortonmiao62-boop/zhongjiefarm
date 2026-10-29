@@ -11,6 +11,8 @@ import java.util.Date;
  */
 @Data
 public class FarmerUser {
+    /** Runtime presentation flag; not persisted. */
+    private Boolean showcase;
     /** 农户ID */
     private Long farmerId;
     /** 农户姓名 */

@@ -376,8 +376,11 @@ export function createFarmWorld(
     setHover(null);
     clearPlots();
     fields.forEach((f, i) => {
-      const x = (i % 3) * 8.3 - 10.35,
-        z = Math.floor(i / 3) * 8.3 - 4.7;
+      const plantedIndex = fields
+        .slice(0, i)
+        .filter((field) => !field.fallow).length;
+      const x = f.fallow ? 0 : (plantedIndex % 3) * 8.3 - 8.3,
+        z = f.fallow ? 4.1 : Math.floor(plantedIndex / 3) * 8.3 - 4.7;
       const group = new T.Group();
       group.position.set(x, 0, z);
       plotsGroup.add(group);
@@ -453,7 +456,7 @@ export function createFarmWorld(
   }
   let flight: { position: T.Vector3; target: T.Vector3 } | undefined;
   const defaultPosition = () =>
-    new T.Vector3(29, 31, 38).multiplyScalar(host.clientWidth < 600 ? 1.45 : 1);
+    new T.Vector3(10, 32, 40).multiplyScalar(host.clientWidth < 600 ? 1.45 : 1);
   camera.position.copy(defaultPosition());
   controls.target.set(0, 0, 0);
   controls.update();

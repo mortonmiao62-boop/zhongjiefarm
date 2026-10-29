@@ -9,6 +9,7 @@ import com.zhongjie.farm.entity.FarmerUser;
 import com.zhongjie.farm.mapper.FarmerUserMapper;
 import com.zhongjie.farm.mapper.LandPlotMapper;
 import com.zhongjie.farm.service.FarmerUserService;
+import com.zhongjie.farm.service.ShowcaseWeather;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import javax.annotation.Resource;
@@ -28,6 +29,7 @@ public class FarmerUserServiceImpl implements FarmerUserService {
     @Resource private FarmerUserMapper farmerUserMapper;
     /** 地块数据访问层 */
     @Resource private LandPlotMapper landPlotMapper;
+    @Resource private ShowcaseWeather showcase;
     /** 手机号正则校验规则 */
     private static final Pattern PH = Pattern.compile("^1[3-9]\\d{9}$");
 
@@ -46,6 +48,12 @@ public class FarmerUserServiceImpl implements FarmerUserService {
         if (f.getLoginPass() == null || !PasswordUtil.matches(password, f.getLoginPass()))
             throw BizException.wrongParam("密码错误");
         f.setLoginPass(null);
+        f.setShowcase(showcase.enabled(f));
+        try {
+            showcase.prepare(f);
+        } catch (RuntimeException failure) {
+            org.slf4j.LoggerFactory.getLogger(FarmerUserServiceImpl.class).warn("展示资料补充未完成（{}），保留正常登录", failure.getClass().getSimpleName());
+        }
         return f;
     }
 

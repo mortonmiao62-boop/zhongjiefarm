@@ -1,6 +1,7 @@
 import { http } from "./client";
 
 export interface FarmerInfo {
+  showcase?: boolean;
   farmerId: number;
   farmerName: string;
   phone: string;
@@ -8,6 +9,7 @@ export interface FarmerInfo {
 }
 
 interface RawFarmer {
+  showcase?: boolean;
   farmerId: number;
   farmerName: string;
   phone?: string;
@@ -16,6 +18,7 @@ interface RawFarmer {
 
 function pick(f: RawFarmer): FarmerInfo {
   return {
+    showcase: f.showcase === true,
     farmerId: f.farmerId,
     farmerName: f.farmerName,
     phone: f.phone ?? "",

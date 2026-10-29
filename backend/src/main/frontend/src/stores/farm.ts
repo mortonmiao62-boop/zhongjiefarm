@@ -195,8 +195,16 @@ export const useFarmStore = defineStore("farm", () => {
         if (results[0].status === "rejected")
           throw new Error("地块数据加载失败");
         plots.value = results[0].value || [];
-        if (results[1].status === "fulfilled")
-          crops.value = results[1].value || [];
+        if (results[1].status === "fulfilled") {
+          const catalog = results[1].value || [];
+          const excluded = new Set(
+            catalog.filter((c) => /黄瓜/.test(c.cropName)).map((c) => c.cropId),
+          );
+          plots.value = plots.value.filter(
+            (plot) => !excluded.has(plot.cropId),
+          );
+          crops.value = catalog.filter((c) => !excluded.has(c.cropId));
+        }
         if (results[2].status === "fulfilled")
           warnings.value = results[2].value || [];
         if (
