@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useUserStore } from "../stores/user";
 import LoginForm from "../components/LoginForm.vue";
 import RegisterForm from "../components/RegisterForm.vue";
+import brandLogo from "../assets/brand/zhongjie-logo.png";
 import type { FarmWorld } from "../components/farmWorld";
 const host = ref<HTMLElement>(),
   user = useUserStore(),
@@ -89,7 +90,9 @@ onBeforeUnmount(() => {
       class="login-card"
       :aria-label="registering ? '注册种界' : '登录种界'"
     >
-      <a class="login-brand" href="#/login">种界<span>ZHONGJIE</span></a>
+      <a class="login-brand" href="#/login" aria-label="种界登录"
+        ><img :src="brandLogo" alt="种界 ZHONGJIE" width="200" height="80"
+      /></a>
       <div class="login-welcome">
         <h1>{{ registering ? "创建账号" : "回到你的农田" }}</h1>
       </div>
@@ -136,8 +139,8 @@ onBeforeUnmount(() => {
   min-height: 100svh;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 460px;
-  background: #edf0df;
-  color: #254c3e;
+  background: #f6f4ef;
+  color: #293b35;
   overflow: hidden;
 }
 .background-motion {
@@ -156,8 +159,8 @@ onBeforeUnmount(() => {
   position: relative;
   min-height: 700px;
   background:
-    radial-gradient(ellipse at 25% 20%, #fff4c6, transparent 50%),
-    linear-gradient(145deg, #d6e6d9, #f5e4c2);
+    radial-gradient(ellipse at 25% 20%, #f9e8bc, transparent 48%),
+    linear-gradient(145deg, #d9e9e8, #eee5d3);
   overflow: hidden;
 }
 .landscape-sun {
@@ -199,7 +202,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  background: #fffdf6;
+  background: #fffefa;
   box-shadow: -20px 0 90px #334b3620;
   z-index: 1;
 }
@@ -207,8 +210,14 @@ onBeforeUnmount(() => {
   font-family: serif;
   font-size: 34px;
   font-weight: 700;
-  color: #254c3e;
+  color: #285647;
   text-decoration: none;
+}
+.login-brand img {
+  display: block;
+  width: 200px;
+  max-width: 100%;
+  height: auto;
 }
 .login-brand span {
   display: block;
@@ -235,22 +244,22 @@ onBeforeUnmount(() => {
 .login-card :deep(input) {
   width: 100%;
   box-sizing: border-box;
-  background: #f5f6ee;
-  border: 1px solid #d9e1d4;
+  background: #f6f5f1;
+  border: 1px solid #dedfd7;
   border-radius: 12px;
   padding: 16px;
   font: inherit;
   min-width: 0;
 }
 .login-card :deep(input:focus) {
-  outline: 2px solid #548768;
+  outline: 2px solid #548d9b;
   outline-offset: 2px;
 }
 .login-card :deep(button[type="submit"]) {
   padding: 16px;
   border: 0;
   border-radius: 12px;
-  background: #285b47;
+  background: #285647;
   color: white;
   font: inherit;
   cursor: pointer;
@@ -264,7 +273,7 @@ onBeforeUnmount(() => {
   margin-top: 25px;
 }
 .login-register a {
-  color: #285b47;
+  color: #285647;
   margin-left: 8px;
 }
 @media (max-width: 900px) {
@@ -282,7 +291,7 @@ onBeforeUnmount(() => {
     justify-content: center;
     padding: 24px;
     box-sizing: border-box;
-    background: radial-gradient(at 10% 10%, #fbe5ac, #d8e8d9);
+    background: radial-gradient(at 10% 10%, #f5e6c2, #dce9e9 55%, #f6f4ef);
   }
   .login-landscape {
     display: none;

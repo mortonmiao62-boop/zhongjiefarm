@@ -20,6 +20,9 @@ import {
   type PlantingConditions,
 } from "../api/runs";
 import AgentRunCard from "./AgentRunCard.vue";
+import Icon from "./Icon.vue";
+import { http } from "../api/client";
+const contextOpen = ref(false);
 const emit = defineEmits<{ (e: "login"): void }>();
 const route = useRoute(),
   router = useRouter(),
@@ -44,11 +47,26 @@ const current = ref<AgentRun | null>(null),
   stopping = ref(false);
 const idlePlots = computed(() => farm.plots.filter((p) => p.plotStatus === 0));
 const working = computed(() => busy.value || isRunning(current.value));
+const conditionsChanged = computed(() => {
+  const previous = current.value?.plantingConditions;
+  return (
+    !!previous &&
+    Object.keys(conditions).some(
+      (key) =>
+        String(conditions[key as keyof PlantingConditions]) !==
+        String(previous[key as keyof PlantingConditions]),
+    )
+  );
+});
+const profileHint = ref(""),
+  profileLoading = ref(false);
+let profileVersion = 0;
+const autoFields = new Map<keyof PlantingConditions, string | number>();
 const planningSteps = [
   ["region", "地区（市 / 县）", "例如：山东省寿光市", 100],
   ["season", "计划种植时间与设施", "例如：2027 年春季，露地", 100],
-  ["soil", "土壤情况", "例如：壤土，排水较好；未知请如实写明", 200],
   ["irrigation", "灌溉条件", "例如：有水源，可滴灌", 200],
+  ["soil", "土壤情况", "例如：壤土，排水较好；未知请如实写明", 200],
   ["previousCrop", "上一茬作物", "例如：小麦；无记录请填写未知", 100],
   ["goal", "种植目标", "例如：家庭采摘，重视易管理", 200],
 ] as const;
@@ -156,6 +174,10 @@ async function selectRun(id: string) {
 watch(
   () => user.farmer?.farmerId,
   (id, old) => {
+    profileVersion++;
+    profileHint.value = "";
+    profileLoading.value = false;
+    autoFields.clear();
     ++version;
     stop();
     current.value = null;
@@ -222,11 +244,54 @@ watch(
   },
   { immediate: true },
 );
-function targetChanged() {
+async function targetChanged() {
+  const request = ++profileVersion;
+  profileHint.value = "";
+  profileLoading.value = false;
+  for (const [key, value] of autoFields) {
+    if (conditions[key] === value) {
+      if (key === "area") conditions.area = 1;
+      else conditions[key] = "";
+    }
+  }
+  autoFields.clear();
   const p = idlePlots.value.find((p) => String(p.plotId) === target.value);
   if (p) {
     conditions.area = Number(p.plotArea);
     conditions.soil = p.soilType || "";
+    autoFields.set("area", conditions.area);
+    autoFields.set("soil", conditions.soil);
+    profileLoading.value = true;
+    try {
+      const profile = await http.get<{
+        region?: string;
+        waterSource?: string;
+        growingMethod?: string;
+      } | null>(`/web/ai/fields/${p.plotId}/conditions`);
+      if (
+        request !== profileVersion ||
+        target.value !== String(p.plotId) ||
+        working.value ||
+        (current.value && !editing.value)
+      )
+        return;
+      if (profile?.region && !conditions.region.trim()) {
+        conditions.region = profile.region;
+        autoFields.set("region", profile.region);
+      }
+      if (profile?.waterSource && !conditions.irrigation.trim()) {
+        conditions.irrigation = profile.waterSource;
+        autoFields.set("irrigation", profile.waterSource);
+      }
+      profileHint.value =
+        "已带入可用登记资料，可修改" +
+        (profile?.growingMethod ? " · 登记方式：" + profile.growingMethod : "");
+    } catch {
+      if (request === profileVersion)
+        profileHint.value = "登记条件暂未读到，可手动填写";
+    } finally {
+      if (request === profileVersion) profileLoading.value = false;
+    }
   }
 }
 watch([target, () => idlePlots.value.map((p) => p.plotId).join("|")], () => {
@@ -336,6 +401,7 @@ onDeactivated(() => {
   stop();
 });
 onBeforeUnmount(() => {
+  profileVersion++;
   ++version;
   disconnectStream();
   visible = false;
@@ -343,30 +409,53 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <div class="agent-page planting-page page-enter">
+  <div
+    class="agent-page planting-page studio-planning page-enter"
+    :class="{ 'context-open': contextOpen }"
+  >
     <section class="agent-toolbar">
       <div>
-        <span class="eyebrow">FROM AN EMPTY FIELD TO A PLAN</span>
-        <h1>下一季，种些什么？<span class="small-ai-badge">AGENT</span></h1>
+        <h1><Icon name="leaf" :size="23" />种植规划</h1>
       </div>
       <div class="planning-toolbar-actions">
+        <button
+          type="button"
+          class="button secondary context-toggle"
+          :aria-expanded="contextOpen"
+          aria-controls="planning-context-panel"
+          @click="contextOpen = !contextOpen"
+        >
+          规划记录
+        </button>
         <button class="button secondary" :disabled="working" @click="reset">
           新建规划</button
         ><router-link class="text-link" to="/">返回农场 ↗</router-link>
       </div>
     </section>
+    <ol class="planning-journey" aria-label="规划流程">
+      <li :class="{ active: editing }"><span>1</span>填写条件</li>
+      <li
+        :class="{
+          active: current && !editing && current.status !== 'planting_saved',
+        }"
+      >
+        <span>2</span>比较与预览
+      </li>
+      <li :class="{ active: !editing && current?.status === 'planting_saved' }">
+        <span>3</span>确认保存
+      </li>
+    </ol>
     <div class="agent-layout agent-v1 planting-layout">
       <div class="conversation">
         <form v-if="editing" class="planting-form" @submit.prevent="start()">
-          <span class="eyebrow">01 / TELL US ABOUT THE LAND</span>
-          <h2>先了解土地，再比较作物。</h2>
-          <p>填写已知条件。未知信息可以写“未知”，助手会说明还需核实的内容。</p>
+          <h2>田块条件</h2>
+          <p>未知项请填写“未知”。</p>
           <label class="planting-target"
             >规划哪块地<select
               v-model="target"
               aria-label="规划哪块地"
               :disabled="working || farm.loading"
-              @change="targetChanged"
+              @change="current && targetChanged()"
             >
               <option value="virtual">示意预留地（不绑定真实地块）</option>
               <option
@@ -381,9 +470,16 @@ onBeforeUnmount(() => {
           <p class="planning-scope">
             {{
               target === "virtual"
-                ? "这块地仅用于方案探索，不会借用当前选中地块的数据。"
-                : "使用当前账号的休耕地登记，确认时会再次检查归属和状态。"
+                ? "示意空间，不关联实际田块。"
+                : "已关联休耕地，保存时核对状态。"
             }}
+          </p>
+          <p
+            v-if="profileLoading || profileHint"
+            class="planning-profile-hint"
+            role="status"
+          >
+            {{ profileLoading ? "读取田块登记资料…" : profileHint }}
           </p>
           <div class="planting-input-grid">
             <label
@@ -408,7 +504,7 @@ onBeforeUnmount(() => {
             /></label>
           </div>
           <label class="plan-remark"
-            >希望助手重点比较什么？<textarea
+            >比较重点<textarea
               v-model="question"
               maxlength="4000"
               rows="2"
@@ -420,18 +516,18 @@ onBeforeUnmount(() => {
               busy
                 ? "正在提交…"
                 : user.farmer
-                  ? "让 Agent 比较候选作物"
+                  ? "比较候选作物"
                   : "登录并开始规划"
             }}
           </button>
-          <p class="planning-scope">
-            当前可比较番茄、小麦、玉米目录中的候选。目录参数与文献依据会分别展示，不保证产量或收益。
-          </p>
         </form>
         <template v-if="current"
-          ><AgentRunCard
+          ><p v-if="conditionsChanged" class="planning-uncertain" role="status">
+            条件已修改，请重新比较后再保存。下方仍是上次结果。
+          </p>
+          <AgentRunCard
             :run="current"
-            :busy="busy || stopping"
+            :busy="busy || stopping || conditionsChanged"
             @saved="saved"
             @cancel="cancel"
             @answer="answerQuestions"
@@ -462,22 +558,23 @@ onBeforeUnmount(() => {
         </p>
         <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
       </div>
-      <aside class="context-panel">
-        <span class="eyebrow">HOW IT WORKS</span>
-        <h3>从条件到可视化规划</h3>
-        <ol class="planning-help">
-          <li>读取你填写的条件与作物目录</li>
-          <li>比较候选的适用前提、风险和依据</li>
-          <li>点击候选卡片，去农场查看 3D 外观</li>
-          <li>选定后保存规划备忘，之后可从历史恢复</li>
-        </ol>
+      <aside id="planning-context-panel" class="context-panel">
+        <div class="supported-crops" aria-label="支持的作物">
+          <span>番茄</span><span>小麦</span><span>玉米</span>
+        </div>
+        <details class="planning-info">
+          <summary>规划说明</summary>
+          <ol class="planning-help">
+            <li>读取你填写的条件与作物目录</li>
+            <li>比较候选的适用前提、风险和依据</li>
+            <li>点击候选，在当前页比较 3D 外观</li>
+            <li>选定后保存规划备忘，之后可从历史恢复</li>
+          </ol>
+        </details>
         <div class="context-divider"></div>
-        <span class="eyebrow">PLANNING HISTORY</span>
-        <h3>最近的种植规划</h3>
+        <h3>历史规划</h3>
         <p v-if="!history.length" class="small-label">
-          {{
-            user.farmer ? "完成分析后会保存在这里。" : "登录后查看自己的规划。"
-          }}
+          {{ user.farmer ? "暂无规划" : "登录后查看自己的规划。" }}
         </p>
         <div class="run-history">
           <button
@@ -493,7 +590,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="context-divider"></div>
         <router-link class="text-link" to="/assistant"
-          >查看作物异常与巡查助手 ↗</router-link
+          >返回农事助手 ↗</router-link
         >
         <p class="planning-scope">
           保存规划不会修改作物登记或执行田间作业。预览仅表达作物外观，不是密度、产量或收益模拟。

@@ -8,6 +8,7 @@ export default defineConfig({
   build: {
     outDir: "../resources/static/ai",
     emptyOutDir: true,
+    rollupOptions: { input: { app: "index.html", admin: "admin-screen.html" } },
   },
   server: {
     proxy: {

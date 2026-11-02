@@ -22,6 +22,7 @@ public interface GrowthRecordService {
      * @param operator 操作人
      */
     void add(Long plotId, Long cropId, String stage, String description, String image, String operator);
+    void addAt(Long plotId, Long cropId, String stage, String description, String image, String operator, java.util.Date occurredAt);
 
     /**
      * 修改生长记录

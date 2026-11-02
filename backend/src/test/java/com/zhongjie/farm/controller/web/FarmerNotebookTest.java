@@ -45,6 +45,12 @@ class FarmerNotebookTest {
         ReflectionTestUtils.setField(controller, "plots", plots); ReflectionTestUtils.setField(controller, "growth", growth);
         runs=mock(AgentRunStore.class);ReflectionTestUtils.setField(controller,"runs",runs);
         conditions=mock(FieldConditions.class);ReflectionTestUtils.setField(controller,"conditions",conditions);
+        ReflectionTestUtils.setField(controller,"names",mock(FieldNameSchema.class));
+        ReflectionTestUtils.setField(controller,"schema",mock(GrowthRecordSchema.class));
+        ReflectionTestUtils.setField(controller,"jdbc",mock(org.springframework.jdbc.core.JdbcTemplate.class));
+        org.springframework.transaction.support.TransactionTemplate tx=mock(org.springframework.transaction.support.TransactionTemplate.class);
+        when(tx.execute(any())).thenAnswer(inv->((org.springframework.transaction.support.TransactionCallback<?>)inv.getArgument(0)).doInTransaction(mock(org.springframework.transaction.TransactionStatus.class)));
+        ReflectionTestUtils.setField(controller,"transactions",tx);
         session = new MockHttpSession(); FarmerUser farmer = new FarmerUser(); farmer.setFarmerId(7L); session.setAttribute("farmerUser", farmer);
         LandPlot plot = new LandPlot(); plot.setPlotId(1L); plot.setFarmerId(7L); plot.setCropId(4L); when(plots.fetchById(1L)).thenReturn(plot);
     }
@@ -57,13 +63,13 @@ class FarmerNotebookTest {
     @Test void recordUsesServerOwnedCropAndOperator() {
         FarmerNotebookController.RecordInput input = new FarmerNotebookController.RecordInput(); input.stage="浇水记录"; input.description="今天上午浇水，未测量土壤水分";
         controller.record(1L, input, session);
-        verify(growth).add(1L,4L,input.stage,input.description,null,"农户自报#7");
+        verify(growth).addAt(eq(1L),eq(4L),eq(input.stage),eq(input.description),isNull(),eq("农户自报#7"),any(java.util.Date.class));
     }
     @Test void linkedAdviceKeepsSuggestionSeparateFromActualObservation() {
         AgentRun source=new AgentRun();source.id="source-run";source.plotId=1L;source.cropId=4L;source.status="care_saved";source.plan=new AgentRun.Plan();source.plan.actions.add("观察根区有无积水");when(runs.get(source.id,7L)).thenReturn(source);
         FarmerNotebookController.RecordInput input=new FarmerNotebookController.RecordInput();input.stage="建议反馈";input.description="还没有执行，准备明早查看";input.sourceRunId=source.id;input.actionIndex=0;
         controller.record(1L,input,session);
-        verify(growth).add(eq(1L),eq(4L),eq("建议反馈"),argThat(text->text.contains("建议不代表已执行") && text.contains("实际自报：还没有执行")),isNull(),eq("农户自报#7"));
+        verify(growth).addAt(eq(1L),eq(4L),eq("建议反馈"),argThat(text->text.contains("建议不代表已执行") && text.contains("实际自报：还没有执行")),isNull(),eq("农户自报#7"),any(java.util.Date.class));
     }
     @Test void linkedAdviceRejectsAnotherPlotChangedCropAndInvalidStep() {
         AgentRun source=new AgentRun();source.plotId=2L;source.cropId=4L;source.status="care_saved";source.plan=new AgentRun.Plan();source.plan.actions.add("观察");when(runs.get("source",7L)).thenReturn(source);

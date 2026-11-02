@@ -12,6 +12,7 @@ export interface SceneField {
   badge?: string;
   accent?: string;
   task?: string;
+  position?: { x: number; z: number };
 }
 export interface FarmWorld {
   fields(fields: SceneField[]): void;
@@ -47,7 +48,7 @@ export function createFarmWorld(
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.08;
   host.appendChild(renderer.domElement);
   renderer.domElement.setAttribute(
     "aria-label",
@@ -93,9 +94,9 @@ export function createFarmWorld(
   controls.panSpeed = 1;
   controls.mouseButtons.LEFT = T.MOUSE.ROTATE;
   controls.mouseButtons.RIGHT = T.MOUSE.PAN;
-  const ambient = new T.HemisphereLight("#e5f5ff", "#a49860", 2.4);
+  const ambient = new T.HemisphereLight("#e5f5ff", "#8e8468", 2.1);
   scene.add(ambient);
-  const sun = new T.DirectionalLight("#fff1cd", 3.2);
+  const sun = new T.DirectionalLight("#fff1cd", 3.0);
   sun.position.set(-16, 30, 14);
   sun.castShadow = true;
   sun.shadow.mapSize.set(compact ? 768 : 1536, compact ? 768 : 1536);
@@ -108,7 +109,11 @@ export function createFarmWorld(
   });
   sun.shadow.normalBias = 0.05;
   sun.shadow.bias = -0.0002;
+  sun.shadow.radius = 3;
   scene.add(sun);
+  const fill = new T.DirectionalLight("#dae9ff", 0.65);
+  fill.position.set(16, 12, -16);
+  scene.add(fill);
   const materials = new Map<string, T.MeshStandardMaterial>();
   const geometries = new Set<T.BufferGeometry>();
   const textures = new Set<T.Texture>();
@@ -154,7 +159,7 @@ export function createFarmWorld(
   const terrain = new T.Group();
   scene.add(terrain);
   mesh(terrain, cube, "#a38b63", 0, -0.72, 0, 34, 1.4, 25);
-  mesh(terrain, cube, "#91b66a", 0, 0.03, 0, 34.3, 0.28, 25.3);
+  mesh(terrain, cube, "#96aa78", 0, 0.03, 0, 34.3, 0.28, 25.3);
   mesh(terrain, cube, "#c6a779", 0, 0.24, 0, 30, 0.15, 1.25);
   mesh(terrain, cube, "#d8bf91", -6.2, 0.26, -1, 0.8, 0.2, 20);
   mesh(terrain, cube, "#d8bf91", 2.1, 0.26, -1, 0.8, 0.2, 20);
@@ -279,6 +284,7 @@ export function createFarmWorld(
     signGroups: T.Group[] = [];
   const pickables: T.Object3D[] = [];
   const centers = new Map<number, T.Vector3>();
+  const fieldGroups = new Map<number, T.Group>();
   let fields: SceneField[] = [],
     previewCrop = "",
     previewKey = -1,
@@ -371,6 +377,7 @@ export function createFarmWorld(
     signGroups.length = 0;
     pickables.length = 0;
     centers.clear();
+    fieldGroups.clear();
   }
   function populate() {
     setHover(null);
@@ -379,10 +386,14 @@ export function createFarmWorld(
       const plantedIndex = fields
         .slice(0, i)
         .filter((field) => !field.fallow).length;
-      const x = f.fallow ? 0 : (plantedIndex % 3) * 8.3 - 8.3,
-        z = f.fallow ? 4.1 : Math.floor(plantedIndex / 3) * 8.3 - 4.7;
+      const x =
+          f.position?.x ?? (f.fallow ? 0 : (plantedIndex % 3) * 8.3 - 8.3),
+        z =
+          f.position?.z ??
+          (f.fallow ? 4.1 : Math.floor(plantedIndex / 3) * 8.3 - 4.7);
       const group = new T.Group();
       group.position.set(x, 0, z);
+      fieldGroups.set(f.key, group);
       plotsGroup.add(group);
       centers.set(f.key, group.position.clone());
       const soil = mesh(
@@ -398,18 +409,34 @@ export function createFarmWorld(
       );
       soil.userData.key = f.key;
       pickables.push(soil);
-      for (let r = 0; r < 6; r++)
-        mesh(
-          group,
-          cube,
-          f.virtual ? "#cbb086" : "#b59667",
-          0,
-          0.52,
-          (r - 2.5) * 0.88,
-          7,
-          0.13,
-          0.22,
+      const grains = new T.InstancedMesh(sphere, material("#baa17c"), 64);
+      const grain = new T.Object3D();
+      for (let n = 0; n < 64; n++) {
+        grain.position.set(
+          Math.sin(n * 13.37) * 3.42,
+          0.493,
+          Math.cos(n * 7.19) * 2.94,
         );
+        grain.scale.set(0.025 + (n % 3) * 0.008, 0.008, 0.018);
+        grain.updateMatrix();
+        grains.setMatrixAt(n, grain.matrix);
+      }
+      grains.receiveShadow = true;
+      group.add(grains);
+      for (let r = 0; r < 6; r++) {
+        const ridge = mesh(
+          group,
+          cylinder,
+          f.virtual ? "#cbb086" : r % 2 ? "#b89a6c" : "#b08e5e",
+          0,
+          0.45,
+          (r - 2.5) * 0.88,
+          0.18,
+          7,
+          0.18,
+        );
+        ridge.rotation.z = Math.PI / 2;
+      }
       // Drip lines sit between raised beds; they remain visible on unplanted plots.
       for (let r = 0; r < 5; r++)
         mesh(
@@ -563,6 +590,17 @@ export function createFarmWorld(
     const dt = Math.min((now - previous) / 1000, 0.06);
     previous = now;
     if (moving) elapsed += dt;
+    fieldGroups.forEach((group, key) => {
+      const target = key === selected ? 0.16 : 0;
+      group.position.y = T.MathUtils.lerp(
+        group.position.y,
+        target,
+        moving ? 1 - Math.exp(-dt * 10) : 1,
+      );
+    });
+    outline.position.y = fieldGroups.get(selected)?.position.y || 0;
+    if (hovered != null)
+      hoverFrame.position.y = fieldGroups.get(hovered)?.position.y || 0;
     if (tourUntil && now >= tourUntil) {
       controls.autoRotate = false;
       tourUntil = 0;
@@ -579,6 +617,8 @@ export function createFarmWorld(
     if (moving) {
       ripples.forEach((r, i) => {
         r.position.z = ((elapsed * 0.45 + i * 1.45) % 23) - 11.5;
+        r.position.y = 0.35 + Math.sin(elapsed * 1.4 + i * 0.7) * 0.012;
+        r.scale.x = 0.42 + Math.sin(elapsed * 0.8 + i) * 0.1;
       });
       clouds.forEach((c, i) => {
         c.position.x = ((elapsed * 0.13 + i * 12) % 42) - 21;
@@ -620,9 +660,9 @@ export function createFarmWorld(
       const sunset = value === "sunset";
       sun.color.set(sunset ? "#ffc090" : "#fff1cd");
       sun.position.set(-16, sunset ? 13 : 30, 14);
-      sun.intensity = sunset ? 2.7 : 3.2;
+      sun.intensity = sunset ? 2.6 : 3.0;
       ambient.color.set(sunset ? "#ead7eb" : "#e5f5ff");
-      ambient.intensity = sunset ? 1.9 : 2.4;
+      ambient.intensity = sunset ? 1.8 : 2.1;
       (scene.fog as T.Fog).color.set(sunset ? "#efd5c9" : "#ddeef5");
       water.material.color.set(sunset ? "#849fab" : "#69b9c5");
       hoverDirty = true;

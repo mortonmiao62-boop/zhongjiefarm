@@ -18,6 +18,13 @@ public class AgentRun {
     public Plan plan;
     public long careSavedAt;
     public String careNote;
+    public long reviewReminderAt;
+    public List<ActionRecord> actionRecords = new ArrayList<>();
+    public static class ActionRecord {
+        public String submissionId, action, result, note;
+        public int actionIndex;
+        public long observedAt, submittedAt;
+    }
     public ServiceOrder order;
     public String mode = "diagnosis";
     public String requestFingerprint;
@@ -96,6 +103,7 @@ public class AgentRun {
         public List<String> missingInfo = new ArrayList<>();
         public Long selectedCropId;
         public long savedAt;
+        public long startedAt;
         public String note;
     }
     public static class CropCandidate {

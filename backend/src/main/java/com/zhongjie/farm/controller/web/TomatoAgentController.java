@@ -16,6 +16,21 @@ import javax.annotation.PreDestroy;
 public class TomatoAgentController {
     @Resource private TomatoAgentService agent;
     @Resource private PlantingAdvisor planting;
+    @Resource private FarmerActions farmerActions;
+    public static class ReminderInput { public Long dueAt; }
+    @FarmerOnly @GetMapping("/due-reminders")
+    public FarmResponse<List<FarmerActions.Reminder>> dueReminders(HttpSession session) {
+        return FarmResponse.ok(farmerActions.due(Auths.requireFarmerId(session)));
+    }
+    @FarmerOnly @PostMapping("/{id}/actions")
+    public FarmResponse<AgentRun> recordAction(@PathVariable String id,@RequestBody FarmerActions.Input input,HttpSession session) {
+        return FarmResponse.ok(farmerActions.record(id,Auths.requireFarmerId(session),input));
+    }
+    @FarmerOnly @PostMapping("/{id}/reminder")
+    public FarmResponse<AgentRun> reminder(@PathVariable String id,@RequestBody ReminderInput input,HttpSession session) {
+        if(input==null || input.dueAt==null)throw BizException.wrongParam("请选择复查时间");
+        return FarmResponse.ok(farmerActions.remind(id,Auths.requireFarmerId(session),input.dueAt));
+    }
     private final ScheduledExecutorService events = Executors.newScheduledThreadPool(2, r -> {Thread t=new Thread(r,"agent-events");t.setDaemon(true);return t;});
     private final ConcurrentHashMap<Long,AtomicInteger> subscriptions=new ConcurrentHashMap<>();
     @PreDestroy public void stopEvents(){events.shutdownNow();}
@@ -69,6 +84,10 @@ public class TomatoAgentController {
     @FarmerOnly @PostMapping("/{id}/planting/confirm")
     public FarmResponse<AgentRun> confirmPlanting(@PathVariable String id, @RequestBody PlantingAdvisor.Confirmation request, HttpSession session) {
         return FarmResponse.ok(planting.confirm(id, Auths.requireFarmerId(session), request));
+    }
+    @FarmerOnly @PostMapping("/{id}/planting/start")
+    public FarmResponse<AgentRun> startPlanting(@PathVariable String id,@RequestBody PlantingAdvisor.StartInput input,HttpSession session) {
+        return FarmResponse.ok(planting.start(id,Auths.requireFarmerId(session),input));
     }
     @FarmerOnly @PostMapping("/{id}/order")
     public FarmResponse<AgentRun> order(@PathVariable String id, HttpSession session) { return FarmResponse.ok(agent.refreshOrder(id, Auths.requireFarmerId(session))); }

@@ -1,36 +1,39 @@
 /* Shared shell and semantic colors across all three workspaces. */
 .workspace {
-  --accent: #287456;
-  --accent-deep: #1d5b43;
-  --accent-soft: #e8f4ec;
-  --accent-border: #c1decc;
-  --accent-ink: #24503d;
+  --page-title: 24px;
+  --card-radius: 16px;
+  --control-radius: 9px;
+  --surface: #fffefa;
+  --canvas: #f6f4ef;
+  --accent: #285647;
+  --accent-deep: #1e4438;
+  --accent-soft: #edf2ee;
+  --accent-border: #b9cdc2;
+  --accent-ink: #285647;
+  --lake: #548d9b;
+  --lake-soft: #edf4f6;
+  --gold: #be9a53;
+  --gold-soft: #f7f0df;
+  --tomato: #be705e;
+  --page-tint: #f0eee5;
   --success: #267451;
   --warning: #9a651b;
   --danger: #b64f46;
   --info: #286e99;
-  --ink: #263b46;
-  --muted: #637985;
-  --line: #dce5e8;
+  --ink: #293b35;
+  --muted: #6d7972;
+  --line: #e4e2d9;
   --green: var(--accent);
   --green-dark: var(--accent-deep);
   --green-light: var(--accent-soft);
-  background: #f4f7f8;
+  background: var(--canvas);
   color: var(--ink);
 }
 .workspace[data-page="chat"] {
-  --accent: #7056b4;
-  --accent-deep: #58408f;
-  --accent-soft: #f0ebfa;
-  --accent-border: #d5c8ed;
-  --accent-ink: #554184;
+  --page-tint: #e9f1f3;
 }
 .workspace[data-page="diagnose"] {
-  --accent: #207f97;
-  --accent-deep: #176479;
-  --accent-soft: #e4f3f7;
-  --accent-border: #b8dfe7;
-  --accent-ink: #225e70;
+  --page-tint: #e7f0f3;
 }
 .workspace-body {
   background:
@@ -45,9 +48,9 @@
     radial-gradient(ellipse at 100% 0%, #dceef5 0%, transparent 42%), #f3f8fa;
 }
 .workspace .sidebar {
-  background: linear-gradient(160deg, #193e46 0%, #183c39 65%, #203f3a 100%);
+  background: linear-gradient(165deg, #315e50 0%, #285044 65%, #24473d 100%);
   color: #f0f7f5;
-  border-right: 1px solid #173a3d;
+  border-right: 1px solid #31584b;
   box-shadow: 5px 0 25px #17383d0a;
 }
 .sidebar .brand {
@@ -88,26 +91,26 @@
   color: white;
 }
 .sidebar .main-nav > a.current {
-  background: #dcecd8;
-  color: #214b3c;
-  border-color: #bfd4b5;
-  box-shadow: 0 4px 14px #081f1c18;
+  background: #ffffff16;
+  color: #fffaf0;
+  border-color: #ffffff24;
+  box-shadow: inset 3px 0 #d7b774;
 }
 .sidebar .main-nav > a[href*="assistant"].current {
-  background: #e7dcf8;
-  color: #59408c;
-  border-color: #d1bfe9;
+  background: #ffffff16;
+  color: #fffaf0;
+  border-color: #ffffff24;
 }
 .sidebar .main-nav > a[href*="diagnose"].current {
-  background: #cfedf4;
-  color: #225d72;
-  border-color: #9dcfdd;
+  background: #ffffff16;
+  color: #fffaf0;
+  border-color: #ffffff24;
 }
 .sidebar .main-nav > a:nth-child(1) > svg {
   color: #a6c58d;
 }
 .sidebar .main-nav > a:nth-child(2) > svg {
-  color: #c4abe9;
+  color: #d8c38d;
 }
 .sidebar .main-nav > a:nth-child(3) > svg {
   color: #87c8dc;
@@ -721,5 +724,91 @@
   }
   .topbar {
     backdrop-filter: none;
+  }
+}
+
+.workspace[data-page] .workspace-body {
+  background: var(--canvas);
+}
+.workspace[data-page] .main-content {
+  padding: 24px;
+}
+.workspace[data-page]
+  :is(
+    .scene-home,
+    .studio-agent,
+    .studio-planning,
+    .studio-diagnose,
+    .my-fields-page,
+    .farm-data
+  ) {
+  max-width: 1440px;
+  margin-inline: auto;
+}
+.workspace[data-page]
+  :is(.page-heading, .agent-toolbar, .fields-heading, .farm-data > header) {
+  margin-bottom: 20px;
+}
+.workspace[data-page]
+  :is(
+    .page-heading h1,
+    .agent-toolbar h1,
+    .fields-heading h2,
+    .farm-data > header h1
+  ) {
+  font: 600 var(--page-title)/1.35 var(--serif);
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+.workspace[data-page]
+  :is(
+    .upload-panel,
+    .diagnosis-panel,
+    .fields-content,
+    .fields-list,
+    .chat-context,
+    .planting-form,
+    .crop-candidate
+  ) {
+  border-color: var(--line);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+.workspace[data-page] .button {
+  min-height: 40px;
+  border-radius: var(--control-radius);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+.workspace[data-page] :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.workspace[data-page] .error-banner {
+  border-radius: var(--control-radius);
+  line-height: 1.7;
+}
+@media (max-width: 700px) {
+  .workspace {
+    --page-title: 21px;
+    --card-radius: 13px;
+  }
+  .workspace[data-page] .main-content {
+    padding: 12px;
+  }
+  .workspace[data-page] .button {
+    min-height: 44px;
+  }
+  .workspace[data-page]
+    :is(.page-heading, .agent-toolbar, .fields-heading, .farm-data > header) {
+    margin-bottom: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace[data-page] .button {
+    transition: none;
   }
 }

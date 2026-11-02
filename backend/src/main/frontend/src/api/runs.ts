@@ -42,6 +42,8 @@ export interface CarePlan {
   evidenceIds: string[];
 }
 export interface AgentRun {
+  actionRecords?: ActionRecord[];
+  reviewReminderAt?: number;
   photosComparable?: boolean;
   photoComparisonNote?: string;
   photoQuality?: { status: string; observation: string; retake: string[] };
@@ -105,6 +107,22 @@ export interface AgentRun {
     dealRemark?: string;
     dealTime?: string;
   };
+}
+export interface ActionRecord {
+  submissionId: string;
+  actionIndex: number;
+  action: string;
+  result: "done" | "partial" | "not_done";
+  note: string;
+  observedAt: number;
+  submittedAt: number;
+}
+export interface ActionInput {
+  submissionId: string;
+  actionIndex: number;
+  result: "done" | "partial" | "not_done";
+  note: string;
+  observedAt: number;
 }
 export interface ObservationInput {
   observedAt: number;
@@ -193,10 +211,15 @@ export interface PlantingProposal {
   missingInfo: string[];
   selectedCropId?: number;
   savedAt?: number;
+  startedAt?: number;
   note?: string;
 }
 const base = "/web/ai/runs";
 export const runs = {
+  dueReminders: () =>
+    http.get<{ id: string; plotId: number; plotCode: string; dueAt: number }[]>(
+      `${base}/due-reminders`,
+    ),
   start: (body: {
     question: string;
     plotId: number | null;
@@ -207,6 +230,10 @@ export const runs = {
     answers?: Record<string, string>;
   }) => http.post<AgentRun>(base, body),
   get: (id: string) => http.get<AgentRun>(`${base}/${id}`),
+  recordAction: (id: string, input: ActionInput) =>
+    http.post<AgentRun>(`${base}/${id}/actions`, input),
+  remind: (id: string, dueAt: number) =>
+    http.post<AgentRun>(`${base}/${id}/reminder`, { dueAt }),
   list: () => http.get<AgentRun[]>(base),
   confirm: (id: string, revision: number, remark: string) =>
     http.post<AgentRun>(`${base}/${id}/confirm`, { revision, remark }),
@@ -217,6 +244,8 @@ export const runs = {
     id: string,
     body: { revision: number; cropId: number; note: string },
   ) => http.post<AgentRun>(`${base}/${id}/planting/confirm`, body),
+  startPlanting: (id: string, body: { revision: number; occurredAt: number }) =>
+    http.post<AgentRun>(`${base}/${id}/planting/start`, body),
   order: (id: string) => http.post<AgentRun>(`${base}/${id}/order`),
   timeline: (plotId: number) =>
     http.get<AgentRun[]>(`${base}/plot/${plotId}/timeline`),

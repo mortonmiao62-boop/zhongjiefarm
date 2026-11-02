@@ -11,7 +11,7 @@
 <body>
 <div class="admin-layout">
     <div class="admin-side">
-        <div class="brand"><span class="logo-mark">🌾</span> 种界后台</div>
+        <a class="brand" href="/admin/index" aria-label="种界管理后台"><img src="/images/zhongjie-logo.png" alt="种界 ZHONGJIE" width="160" height="64" style="display:block;max-width:100%;height:auto;filter:brightness(0) invert(1)"></a>
         <div class="admin-nav">
             <a class="nav-item" href="/admin/index" th:classappend="${pageActive}=='dashboard'?'active'"><i class="bi bi-speedometer2"></i>数据总览</a>
             <a class="nav-item" href="/admin/crops" th:classappend="${pageActive}=='crops'?'active'"><i class="bi bi-flower1"></i>农作物管理</a>

@@ -1,0 +1,27 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const base=process.env.PREVIEW_URL||'http://127.0.0.1:5187/ai/';
+(async()=>{const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,headless:true});try{
+ const page=await browser.newPage({viewport:{width:1440,height:1050},reducedMotion:'reduce'}),errors=[];page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message));
+ const ok=data=>({status:200,contentType:'application/json',body:JSON.stringify({code:200,farmData:data})});const check=(name,value)=>{assert.ok(value,name);console.log('PASS',name)};
+ const answer=Array.from({length:12},(_,i)=>`### 测试段落 ${i+1}\n这是用于检查完整回答布局的界面样本。保留所有说明，用户可以滚动查看，不代表农学结论。`).join('\n\n')+'\n\n完整回答结束标记';
+ const run={id:'studio-fixture',mode:'diagnosis',plotId:1,plotCode:'番茄田',cropName:'番茄',question:'测试田块长势',status:'care_saved',createdAt:Date.now(),updatedAt:Date.now(),answer,steps:[],evidence:[],hasImage:false,modelCalls:1,toolCalls:0};
+ await page.route('**/wxapi/farmer/me',r=>r.fulfill(ok({farmerId:7,farmerName:'界面测试'})));
+ await page.route('**/wxapi/plot/my/7',r=>r.fulfill(ok([{plotId:1,cropId:4,plotStatus:1,plotCode:'番茄田'},{plotId:2,cropId:1,plotStatus:1,plotCode:'小麦田'}])));
+ await page.route('**/web/crop/all',r=>r.fulfill(ok([{cropId:4,cropName:'番茄'},{cropId:1,cropName:'小麦'}])));await page.route('**/wxapi/warn/my/7',r=>r.fulfill(ok([])));await page.route('**/wxapi/sim/trend/**',r=>r.fulfill(ok([])));
+ await page.route('**/web/ai/runs**',r=>r.fulfill(ok(new URL(r.request().url()).pathname.endsWith('/runs')?[run]:run)));
+ const output=path.resolve(__dirname,'../../../../target/ui-agent-studio');fs.mkdirSync(output,{recursive:true});
+ await page.goto(base+'#/assistant');await page.locator('.studio-agent .chat-welcome').waitFor();check('Desktop field context remains visible',await page.locator('#agent-context-panel').isVisible());
+ await page.screenshot({path:path.join(output,'assistant.png'),fullPage:true});await page.getByRole('textbox',{name:'向农事助手提问'}).fill('我的问题草稿');
+ await page.setViewportSize({width:390,height:844});check('Mobile context starts collapsed',!await page.locator('#agent-context-panel').isVisible());
+ await page.getByRole('button',{name:'田块与历史',exact:true}).click();check('Mobile context can be opened explicitly',await page.locator('#agent-context-panel').isVisible());
+ await page.getByRole('combobox',{name:'助手关注的地块'}).selectOption('2');await page.getByRole('button',{name:'田块与历史',exact:true}).click();
+ check('Opening field context retains the question draft',await page.getByRole('textbox',{name:'向农事助手提问'}).inputValue()==='我的问题草稿');
+ check('Mobile assistant fits screen',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(output,'assistant-mobile.png'),fullPage:true});
+ await page.getByRole('button',{name:'田块与历史',exact:true}).click();await page.locator('.run-history button').first().click();await page.locator('.run-card').waitFor();
+ await page.waitForFunction(()=>document.querySelector('.run-card')?.innerText.includes('完整回答结束标记'));
+ check('Full answer and final paragraph are preserved',(await page.locator('.run-card').innerText()).includes('测试段落 12'));
+ await page.getByRole('button',{name:'田块与历史',exact:true}).click();check('Long answers do not cause horizontal overflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.setViewportSize({width:1440,height:1050});check('Long answers are scrollable to their final paragraph',await page.locator('.conversation-scroll').evaluate(el=>{el.scrollTop=el.scrollHeight;return el.scrollTop>0}));await page.screenshot({path:path.join(output,'assistant-answer.png'),fullPage:true});
+ check('No browser runtime errors',errors.length===0);
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1});

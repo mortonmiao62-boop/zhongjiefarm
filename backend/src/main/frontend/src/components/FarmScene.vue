@@ -12,6 +12,8 @@ import {
 } from "vue";
 import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
+import Icon from "./Icon.vue";
+import PageSkeleton from "./PageSkeleton.vue";
 import { weatherSource } from "../utils/environment";
 import FarmLayerPanel from "./FarmLayerPanel.vue";
 import FarmEnvironmentPanel from "./FarmEnvironmentPanel.vue";
@@ -137,7 +139,11 @@ const planted = computed(() => {
   }
   return [...grouped.values()];
 });
-const emptyPlot = computed(() => farm.plots.find((p) => p.plotStatus !== 1));
+const emptyPlot = computed(() =>
+  props.recommendation && props.recommendation.plotId == null
+    ? undefined
+    : farm.plots.find((p) => p.plotStatus !== 1),
+);
 const pages = computed(() => Math.max(1, Math.ceil(planted.value.length / 3)));
 const plots = computed(() => [
   ...planted.value.slice(page.value * 3, page.value * 3 + 3),
@@ -445,7 +451,7 @@ onBeforeUnmount(() => {
         <div class="scene-sun" aria-hidden="true"></div>
         <div ref="stage" class="three-stage" :aria-busy="loading"></div>
         <div v-if="loading" class="scene-fallback" role="status">
-          正在展开你的农场…
+          <PageSkeleton kind="scene" />
         </div>
         <div v-if="error" class="scene-fallback" role="status">
           <p>{{ error }}</p>
@@ -476,6 +482,7 @@ onBeforeUnmount(() => {
           {{ detailsExpanded ? "收起详情 ↓" : "展开详情 ↑" }}
         </button>
         <div
+          :key="String(selectedKey) + '-' + layer"
           class="field-details-scroll"
           tabindex="0"
           aria-label="地块详情内容"
@@ -483,6 +490,7 @@ onBeforeUnmount(() => {
           <FarmLayerPanel
             v-if="layer !== 'crop'"
             :layer="layer"
+            :virtual-only="!!recommendation && recommendation.plotId == null"
             @choose="choose"
           />
           <div
@@ -542,6 +550,12 @@ onBeforeUnmount(() => {
                 >FIELD IN FOCUS /
                 {{ farm.selected.plotStatus === 1 ? "种植中" : "休耕中" }}</span
               >
+              <span
+                class="field-portrait"
+                aria-hidden="true"
+                :data-crop="cropOrder(farm.selected.cropId)"
+                ><Icon name="leaf" :size="28"
+              /></span>
               <h3>{{ farm.selected.plotCode }}</h3>
               <p>
                 {{
@@ -634,7 +648,7 @@ onBeforeUnmount(() => {
       </aside>
     </div>
     <div v-if="!flat" class="scene-footer">
-      <div class="scene-map-note">示意布局 · 非实际边界</div>
+      <div class="scene-map-note">布局与作物为示意 · 不代表实测长势</div>
       <div class="scene-navigation">
         <button aria-label="缩小农场" @click="world?.zoom(1.16)">−</button
         ><button aria-label="放大农场" @click="world?.zoom(0.86)">＋</button
@@ -703,6 +717,7 @@ onBeforeUnmount(() => {
           v-for="(p, i) in plots"
           :key="p.plotId"
           class="field-chip"
+          :data-crop="p.plotStatus === 1 ? cropOrder(p.cropId) : 3"
           :class="{ selected: !vacant && farm.selectedId === p.plotId }"
           :aria-label="'选择' + p.plotCode"
           :aria-pressed="!vacant && farm.selectedId === p.plotId"

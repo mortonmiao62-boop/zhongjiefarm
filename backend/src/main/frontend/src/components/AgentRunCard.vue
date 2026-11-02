@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { runs, type AgentRun, isRunning, statusName } from "../api/runs";
 import InspectionPanel from "./InspectionPanel.vue";
 import AdviceBasisPanel from "./AdviceBasisPanel.vue";
@@ -7,27 +7,67 @@ import MessageBubble from "./MessageBubble.vue";
 import Icon from "./Icon.vue";
 import FollowUpCard from "./FollowUpCard.vue";
 import PlantingRecommendations from "./PlantingRecommendations.vue";
+import AdviceActionPanel from "./AdviceActionPanel.vue";
+import { useSaveFeedback } from "../composables/useSaveFeedback";
 const props = defineProps<{ run: AgentRun; busy: boolean }>();
 const emit = defineEmits<{
   (e: "confirm", remark: string): void;
   (e: "cancel"): void;
   (e: "refresh"): void;
   (e: "restore"): void;
-  (e: "record-action", index: number): void;
   (e: "saved", run: AgentRun): void;
   (e: "answer", answers: Record<string, string>): void;
 }>();
 const remark = ref("");
+const inspection = ref<InstanceType<typeof InspectionPanel>>();
+const runActions = computed(
+  () =>
+    props.run.plan?.actions.length ||
+    props.run.review?.actionReviews?.length ||
+    props.run.review?.nextActions.length ||
+    0,
+);
+const actionable = computed(
+  () =>
+    runActions.value > 0 &&
+    props.run.mode !== "planting" &&
+    [
+      "needs_input",
+      "awaiting_confirmation",
+      "care_saved",
+      "completed",
+      "review_ready",
+    ].includes(props.run.status),
+);
+const compactAnswer = computed(
+  () =>
+    actionable.value ||
+    (props.run.mode === "planting" && !!props.run.planting?.candidates.length),
+);
+const basisConcerns = computed(
+  () =>
+    (props.run.adviceBasis?.items.filter(
+      (item) => item.applicability !== "supported",
+    ).length || 0) + (props.run.adviceBasis?.missingConditions.length || 0),
+);
 const savingCare = ref(false),
   careError = ref("");
+const careFeedback = useSaveFeedback();
+watch(
+  () => props.run.id,
+  () => careFeedback.reset(),
+);
 async function saveCare() {
   savingCare.value = true;
   careError.value = "";
   try {
-    emit(
-      "saved",
-      await runs.saveCare(props.run.id, props.run.plan!.revision, remark.value),
+    const saved = await runs.saveCare(
+      props.run.id,
+      props.run.plan!.revision,
+      remark.value,
     );
+    careFeedback.success();
+    emit("saved", saved);
   } catch (e) {
     careError.value = (e as Error).message;
   } finally {
@@ -48,6 +88,11 @@ function showEvidence(id: string) {
     `evidence-${props.run.id}-${id}`,
   ) as HTMLDetailsElement | null;
   if (!el) return;
+  let parent = el.parentElement;
+  while (parent) {
+    if (parent instanceof HTMLDetailsElement) parent.open = true;
+    parent = parent.parentElement;
+  }
   el.open = true;
   el.scrollIntoView({
     block: "center",
@@ -81,9 +126,131 @@ function pretty(text: string) {
       <small>建议依据当前条件重新生成，上一轮记录仍保留。</small>
     </section>
     <MessageBubble role="user" :content="run.question" />
+    <p
+      v-if="
+        run.steps.some(
+          (s) => s.name === 'get_plot_context' && s.status === 'success',
+        )
+      "
+      class="small-label"
+    >
+      {{
+        run.steps.find(
+          (s) => s.name === "get_plot_context" && s.status === "success",
+        )?.summary
+      }}
+    </p>
     <p v-if="run.hasImage && !run.feedback" class="small-label">
       已附作物照片 · 原图未保存，分析新照片需重新上传
     </p>
+    <div v-if="isRunning(run)" class="thinking" role="status">
+      <span class="loading-orbit"></span
+      >{{
+        run.steps.find((s) => s.status === "running")?.label || "正在整理建议…"
+      }}<button class="text-link" :disabled="busy" @click="emit('cancel')">
+        停止分析
+      </button>
+    </div>
+    <p v-if="run.error" class="error-banner" role="alert">{{ run.error }}</p>
+    <button
+      v-if="
+        run.mode !== 'review' && ['failed', 'cancelled'].includes(run.status)
+      "
+      class="button secondary"
+      :disabled="busy"
+      @click="emit('restore')"
+    >
+      恢复问题和输入，重新分析
+    </button>
+    <p v-if="isRunning(run) && run.answer" class="small-label" role="status">
+      正在生成 · 内容尚未经完整核对，请等待本轮结束
+    </p>
+    <FollowUpCard :run="run" :busy="busy" @answer="emit('answer', $event)" />
+    <AdviceActionPanel
+      :run="run"
+      :busy="busy"
+      @saved="emit('saved', $event)"
+      @observe="inspection?.openForReview($event)"
+    />
+    <PlantingRecommendations
+      v-if="run.mode === 'planting'"
+      :run="run"
+      :busy="busy"
+      @saved="emit('saved', $event)"
+      @cite="showEvidence"
+    />
+    <p v-if="actionable && run.plan?.seekHelpIf" class="priority-help">
+      <Icon name="alert" :size="16" /><span>{{ run.plan.seekHelpIf }}</span>
+    </p>
+    <div
+      v-if="actionable && run.review?.escalation.length"
+      class="priority-help"
+    >
+      <Icon name="alert" :size="16" />
+      <ul>
+        <li v-for="signal in run.review.escalation" :key="signal">
+          {{ signal }}
+        </li>
+      </ul>
+    </div>
+    <details
+      v-if="run.answer && compactAnswer"
+      :key="'answer-' + run.id"
+      class="answer-details"
+    >
+      <summary>查看完整分析</summary>
+      <MessageBubble
+        role="assistant"
+        :content="run.answer"
+        :citations="run.evidence.map((e) => e.id)"
+        :citation-prefix="run.id"
+        @cite="showEvidence"
+      />
+    </details>
+    <MessageBubble
+      v-else-if="run.answer"
+      role="assistant"
+      :content="run.answer"
+      :citations="run.evidence.map((e) => e.id)"
+      :citation-prefix="run.id"
+      @cite="showEvidence"
+    />
+    <InspectionPanel
+      ref="inspection"
+      :run="run"
+      :busy="busy"
+      @reviewed="emit('saved', $event)"
+      @cite="showEvidence"
+    />
+    <p v-if="run.degraded" class="degraded-note">
+      部分步骤未完整完成，请留意工具错误和证据缺失。
+    </p>
+    <section v-if="run.photoQuality && !isRunning(run)" class="photo-quality">
+      <h3>照片是否足够清楚？</h3>
+      <p>
+        {{
+          run.photoQuality.status === "usable"
+            ? "可以观察局部线索，仍不能单凭照片确诊。"
+            : "这张照片需要补充，尚未用于症状判断。"
+        }}
+      </p>
+      <ul v-if="run.photoQuality.retake.length">
+        <li v-for="tip in run.photoQuality.retake" :key="tip">{{ tip }}</li>
+      </ul>
+    </section>
+    <details
+      v-if="run.adviceBasis && !isRunning(run)"
+      :key="'basis-' + run.id"
+      class="basis-details"
+    >
+      <summary>
+        建议依据与适用条件
+        <small v-if="basisConcerns" class="condition-count"
+          >{{ basisConcerns }} 项待核实</small
+        >
+      </summary>
+      <AdviceBasisPanel :basis="run.adviceBasis" @cite="showEvidence" />
+    </details>
     <details class="tool-details" :open="isRunning(run)">
       <summary>
         {{ isRunning(run) ? "正在处理你的问题" : "查看使用了哪些资料与工具" }} ·
@@ -120,65 +287,6 @@ function pretty(text: string) {
         </li>
       </ol>
     </details>
-    <div v-if="isRunning(run)" class="thinking" role="status">
-      <span class="loading-orbit"></span
-      >{{
-        run.steps.find((s) => s.status === "running")?.label || "正在整理建议…"
-      }}<button class="text-link" :disabled="busy" @click="emit('cancel')">
-        停止分析
-      </button>
-    </div>
-    <p v-if="run.error" class="error-banner" role="alert">{{ run.error }}</p>
-    <button
-      v-if="
-        run.mode !== 'review' && ['failed', 'cancelled'].includes(run.status)
-      "
-      class="button secondary"
-      :disabled="busy"
-      @click="emit('restore')"
-    >
-      恢复问题和输入，重新分析
-    </button>
-    <p v-if="isRunning(run) && run.answer" class="small-label" role="status">
-      正在生成 · 内容尚未经完整核对，请等待本轮结束
-    </p>
-    <MessageBubble
-      v-if="run.answer"
-      role="assistant"
-      :content="run.answer"
-      :citations="run.evidence.map((e) => e.id)"
-      :citation-prefix="run.id"
-      @cite="showEvidence"
-    />
-    <FollowUpCard :run="run" :busy="busy" @answer="emit('answer', $event)" />
-    <PlantingRecommendations
-      v-if="run.mode === 'planting'"
-      :run="run"
-      :busy="busy"
-      @saved="$emit('saved', $event)"
-      @cite="showEvidence"
-    />
-    <p v-if="run.degraded" class="degraded-note">
-      部分步骤未完整完成，请留意工具错误和证据缺失。
-    </p>
-    <section v-if="run.photoQuality && !isRunning(run)" class="photo-quality">
-      <h3>照片是否足够清楚？</h3>
-      <p>
-        {{
-          run.photoQuality.status === "usable"
-            ? "可以观察局部线索，仍不能单凭照片确诊。"
-            : "这张照片需要补充，尚未用于症状判断。"
-        }}
-      </p>
-      <ul v-if="run.photoQuality.retake.length">
-        <li v-for="tip in run.photoQuality.retake" :key="tip">{{ tip }}</li>
-      </ul>
-    </section>
-    <AdviceBasisPanel
-      v-if="run.adviceBasis && !isRunning(run)"
-      :basis="run.adviceBasis"
-      @cite="showEvidence"
-    />
     <details v-if="run.retrievals?.length" class="retrieval-log">
       <summary>查看 {{ run.retrievals.length }} 次真实检索</summary>
       <article v-for="(search, i) in run.retrievals" :key="i">
@@ -195,10 +303,14 @@ function pretty(text: string) {
         </p>
       </article>
     </details>
-    <section v-if="run.evidence.length" class="evidence-list">
-      <h3>
-        这次判断的依据 <small>{{ run.evidence.length }} 项</small>
-      </h3>
+    <details
+      v-if="run.evidence.length"
+      :key="'sources-' + run.id"
+      class="evidence-list"
+    >
+      <summary>
+        资料来源 <small>{{ run.evidence.length }} 项</small>
+      </summary>
       <details
         v-for="e in run.evidence"
         :key="e.id"
@@ -244,13 +356,7 @@ function pretty(text: string) {
           >查看原始资料 ↗</a
         >
       </details>
-    </section>
-    <InspectionPanel
-      :run="run"
-      :busy="busy"
-      @reviewed="emit('saved', $event)"
-      @cite="showEvidence"
-    />
+    </details>
     <section v-if="run.plan" class="care-plan">
       <span class="eyebrow"
         >MY FIELD NOTES ·
@@ -268,60 +374,35 @@ function pretty(text: string) {
         :to="{ path: '/', query: { plot: String(run.plotId) } }"
         >回到这块田查看数据 →</router-link
       >
-      <section v-if="run.plan.facts?.length">
-        <h4>已经知道的情况</h4>
-        <ul>
-          <li v-for="fact in run.plan.facts" :key="fact">{{ fact }}</li>
-        </ul>
-      </section>
-      <div v-if="run.plan.hypotheses.length">
-        <h4>待核实的可能原因</h4>
-        <ul>
-          <li v-for="s in run.plan.hypotheses" :key="s">{{ s }}</li>
-        </ul>
-      </div>
-      <div v-if="run.plan.missingInfo.length">
-        <h4>需要补充的信息</h4>
-        <ul>
-          <li v-for="s in run.plan.missingInfo" :key="s">{{ s }}</li>
-        </ul>
-      </div>
-      <h4>今天先做什么</h4>
-      <section v-if="run.plan.prerequisites?.length">
-        <h4>先确认这些条件</h4>
-        <ul>
-          <li v-for="condition in run.plan.prerequisites" :key="condition">
-            {{ condition }}
-          </li>
-        </ul>
-      </section>
-      <ol>
-        <li v-for="(s, index) in run.plan.actions" :key="s">
-          {{ s }}
-          <button
-            v-if="
-              ['awaiting_confirmation', 'care_saved', 'completed'].includes(
-                run.status,
-              )
-            "
-            type="button"
-            class="text-link"
-            :disabled="busy"
-            @click="emit('record-action', index)"
-          >
-            记录执行情况
-          </button>
-        </li>
-      </ol>
-      <section v-if="run.plan.whenToReview" class="care-review-time">
-        <h4>什么时候再看看</h4>
-        <p>{{ run.plan.whenToReview }}</p>
-      </section>
-      <section v-if="run.plan.seekHelpIf" class="care-help-signals">
+      <details :key="'plan-' + run.id" class="plan-details">
+        <summary>查看建议详情</summary>
+        <section v-if="run.plan.facts?.length">
+          <h4>已经知道的情况</h4>
+          <ul>
+            <li v-for="fact in run.plan.facts" :key="fact">{{ fact }}</li>
+          </ul>
+        </section>
+        <div v-if="run.plan.hypotheses.length">
+          <h4>待核实的可能原因</h4>
+          <ul>
+            <li v-for="s in run.plan.hypotheses" :key="s">{{ s }}</li>
+          </ul>
+        </div>
+        <div v-if="run.plan.missingInfo.length">
+          <h4>需要补充的信息</h4>
+          <ul>
+            <li v-for="s in run.plan.missingInfo" :key="s">{{ s }}</li>
+          </ul>
+        </div>
+        <p class="small-label">引用：{{ run.plan.evidenceIds.join(" · ") }}</p>
+      </details>
+      <section
+        v-if="run.plan.seekHelpIf && !actionable"
+        class="care-help-signals"
+      >
         <h4>出现这些情况，请找当地农技人员</h4>
         <p>{{ run.plan.seekHelpIf }}</p>
       </section>
-      <p class="small-label">引用：{{ run.plan.evidenceIds.join(" · ") }}</p>
       <template v-if="run.status === 'awaiting_confirmation'"
         ><label class="plan-remark"
           >给自己留个提醒（选填，最多 200 字）<textarea
@@ -374,6 +455,13 @@ function pretty(text: string) {
           </div>
         </details></template
       >
+      <button
+        v-if="careFeedback.succeeded.value"
+        class="button save-success"
+        disabled
+      >
+        ✓ 已保存
+      </button>
       <p v-if="run.careSavedAt" class="care-saved" role="status">
         已保存到你的任务记录，未申请人工服务。{{ run.careNote }}
       </p>

@@ -24,8 +24,44 @@ public class PlantingAdvisor {
     @Resource private LandPlotService plots;
     @Resource private DashScopeClient model;
     @Resource private TomatoKnowledge knowledge;
+    @Resource private com.zhongjie.farm.service.GrowthRecordService growth;
+    @Resource private com.zhongjie.farm.service.GrowthRecordSchema journalSchema;
+    @Resource private FieldConditions fieldConditions;
+    @Resource private org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final ObjectMapper json = new ObjectMapper();
     public static class Confirmation { public int revision; public Long cropId; public String note; }
+    public static class StartInput { public int revision; public long occurredAt; }
+    public AgentRun start(String id,Long fid,StartInput input) {
+        if(input==null)throw BizException.wrongParam("请选择实际播种日期");
+        long now=System.currentTimeMillis();
+        if(input.occurredAt>now+300000 || input.occurredAt<now-366L*86400000)throw BizException.wrongParam("请选择最近一年内的实际播种日期");
+        journalSchema.ensureLongDescriptions();
+        return store.locked(id,fid,r->{
+            if(!"planting".equals(r.mode) || !"planting_saved".equals(r.status) || r.planting==null || r.planting.revision!=input.revision)
+                throw new BizException(409,"请先确认保存当前种植规划");
+            if(r.planting.startedAt>0) {
+                if(r.planting.startedAt!=input.occurredAt)throw new BizException(409,"该规划已确认播种，日期更正请通过农事记录说明");
+                return r;
+            }
+            if(r.plotId==null)throw BizException.wrongParam("示意规划不能直接播种，请登记真实休耕地并重新规划");
+            jdbc.queryForList("SELECT plot_id FROM land_plot WHERE plot_id=? FOR UPDATE",r.plotId);
+            LandPlot plot=idlePlot(r.plotId,fid);
+            if(r.plantingConditions==null || plot.getPlotArea()==null || r.plantingConditions.area.compareTo(plot.getPlotArea())!=0)
+                throw new BizException(409,"本次仅支持整块地确认播种，请按实际整块面积重新规划");
+            if(!Objects.equals(plot.getCropId(),r.cropId))throw new BizException(409,"地块登记已变化，请重新规划");
+            CropType crop=crops.fetchById(r.planting.selectedCropId);
+            if(crop==null)throw BizException.notFound("规划作物");
+            plot.setCropId(crop.getCropId());plot.setPlotStatus(1);plots.modifyLandPlot(plot);
+            growth.addAt(r.plotId,crop.getCropId(),CropJournal.START,"农户确认实际播种；关联规划 "+r.id,null,"农户自报#"+fid,new Date(input.occurredAt));
+            fieldConditions.resetForCropChange(r.plotId,fid,crop.getCropId());
+            FieldConditions.Input conditions=new FieldConditions.Input();
+            conditions.sowingDate=java.time.Instant.ofEpochMilli(input.occurredAt).atZone(java.time.ZoneId.of("Asia/Shanghai")).toLocalDate().toString();
+            // Planned conditions are not silently promoted to observations.
+            fieldConditions.save(r.plotId,fid,crop.getCropId(),conditions);
+            growth.addAt(r.plotId,crop.getCropId(),"播种移栽","农户确认已实际播种；关联规划 "+r.id,null,"农户自报#"+fid,new Date(input.occurredAt));
+            r.planting.startedAt=input.occurredAt;return r;
+        });
+    }
 
     public void validate(Long plotId, Long fid, AgentRun.PlantingConditions c) {
         LandPlot target = plotId == null ? null : idlePlot(plotId, fid);

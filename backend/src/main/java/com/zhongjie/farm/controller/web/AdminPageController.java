@@ -65,10 +65,7 @@ public class AdminPageController {
     @GetMapping("/index")
     public String index(Model model, HttpSession session) {
         if (session.getAttribute("webAdmin") == null) return "redirect:/admin/login";
-        model.addAttribute("pageTitle", "数据总览");
-        model.addAttribute("pageActive", "dashboard");
-        model.addAttribute("pageContent", "admin/dashboard");
-        return "admin/index";
+        return "forward:/ai/admin-screen.html";
     }
 
     /**

@@ -4,10 +4,15 @@ import type { Reading } from "../stores/farm";
 import { metricSource } from "../utils/environment";
 const props = defineProps<{ readings: Reading[] }>();
 const gradientId = `environment-fill-${getCurrentInstance()!.uid}`;
-const metric = ref<"temperature" | "humidity">("temperature");
-const color = computed(() =>
-  metric.value === "temperature" ? "#cf8057" : "#4c9fb2",
-);
+const metrics = {
+  temperature: { label: "温度", unit: "℃", color: "#cf8057" },
+  humidity: { label: "空气湿度", unit: "%", color: "#4c9fb2" },
+  lightVal: { label: "光照", unit: "lx", color: "#b99b45" },
+  rainfall: { label: "降雨", unit: "mm", color: "#738abe" },
+};
+const metric = ref<keyof typeof metrics>("temperature");
+const color = computed(() => metrics[metric.value].color);
+watch(metric, () => (cursor.value = null));
 const samples = computed(() =>
   props.readings.filter(
     (r) => r[metric.value] != null && Number.isFinite(Number(r[metric.value])),
@@ -116,17 +121,13 @@ const times = computed(() =>
     </div>
     <div class="segmented" aria-label="图表指标">
       <button
-        :class="{ active: metric === 'temperature' }"
-        :aria-pressed="metric === 'temperature'"
-        @click="metric = 'temperature'"
+        v-for="(item, key) in metrics"
+        :key="key"
+        :class="{ active: metric === key }"
+        :aria-pressed="metric === key"
+        @click="metric = key"
       >
-        温度</button
-      ><button
-        :class="{ active: metric === 'humidity' }"
-        :aria-pressed="metric === 'humidity'"
-        @click="metric = 'humidity'"
-      >
-        空气湿度
+        {{ item.label }}
       </button>
     </div>
   </div>
@@ -137,7 +138,7 @@ const times = computed(() =>
     @pointermove="inspect"
     @pointerleave="cursor = null"
     role="img"
-    :aria-label="`${metric === 'temperature' ? '温度' : '空气湿度'}趋势，${values.length}条记录`"
+    :aria-label="`${metrics[metric].label}趋势，${values.length}条记录`"
   >
     <defs>
       <linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1">
@@ -156,7 +157,7 @@ const times = computed(() =>
       />
       <text x="3" :y="38 + (n - 1) * 39" fill="#858b80" font-size="11">
         {{ Math.round(high - ((n - 1) * (high - low)) / 3)
-        }}{{ metric === "temperature" ? "°" : "%" }}
+        }}{{ metrics[metric].unit }}
       </text>
     </g>
     <polyline
@@ -214,8 +215,7 @@ const times = computed(() =>
       {{ samples[activeIndex]?.simTime?.replace("T", " ") }}</span
     >
     <strong :style="{ color }"
-      >{{ values[activeIndex]?.toFixed(1) }}
-      {{ metric === "temperature" ? "℃" : "%" }}</strong
+      >{{ values[activeIndex]?.toFixed(1) }} {{ metrics[metric].unit }}</strong
     >
     <input
       aria-label="浏览环境历史记录"

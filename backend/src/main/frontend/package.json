@@ -17,7 +17,10 @@
     "test:fields": "node scripts/verify-fields.cjs",
     "test:weather": "node scripts/verify-weather.cjs",
     "test:login": "node scripts/verify-login-home.cjs",
-    "test:layout": "node scripts/verify-demo-layout.cjs"
+    "test:layout": "node scripts/verify-demo-layout.cjs",
+    "test:studio": "node scripts/verify-agent-studio.cjs",
+    "test:admin": "node scripts/verify-admin-screen.cjs",
+    "test:actions": "node scripts/verify-advice-actions.cjs"
   },
   "dependencies": {
     "dompurify": "^3.4.17",

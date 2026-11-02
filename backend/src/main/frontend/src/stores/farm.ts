@@ -116,6 +116,7 @@ export const useFarmStore = defineStore("farm", () => {
   );
   let requestVersion = 0;
   let loadVersion = 0;
+  let loadedFarmerId: number | null | undefined;
   function cropName(id: number) {
     return crops.value.find((c) => c.cropId === id)?.cropName || "未设置作物";
   }
@@ -158,13 +159,18 @@ export const useFarmStore = defineStore("farm", () => {
   }
   async function load() {
     const version = ++loadVersion;
+    const fid = user.farmer?.farmerId ?? null,
+      previousId = selectedId.value;
     loading.value = true;
     error.value = "";
-    plots.value = [];
-    crops.value = [];
-    warnings.value = [];
-    readings.value = [];
-    selectedId.value = null;
+    if (loadedFarmerId !== fid) {
+      plots.value = [];
+      crops.value = [];
+      warnings.value = [];
+      readings.value = [];
+      selectedId.value = null;
+    }
+    loadedFarmerId = fid;
     ++requestVersion;
     try {
       if (demo.value) {
@@ -213,7 +219,16 @@ export const useFarmStore = defineStore("farm", () => {
         )
           error.value = "部分作物或预警信息暂时不可用。";
       }
-      if (plots.value.length) await select(plots.value[0].plotId);
+      if (plots.value.length)
+        await select(
+          plots.value.some((p) => p.plotId === previousId)
+            ? previousId!
+            : plots.value[0].plotId,
+        );
+      else {
+        selectedId.value = null;
+        readings.value = [];
+      }
     } catch (e) {
       if (version === loadVersion) error.value = (e as Error).message;
     } finally {

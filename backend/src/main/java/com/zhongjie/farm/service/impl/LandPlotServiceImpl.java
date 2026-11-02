@@ -94,8 +94,9 @@ public class LandPlotServiceImpl implements LandPlotService {
                 throw BizException.overLimit("该用户已绑定" + MAX + "块地");
         }
 
-        LandPlot dup = landPlotMapper.selectByCode(plot.getPlotCode());
-        if (dup != null) throw BizException.alreadyExists("地块编号");
+        // Names may repeat across accounts; one farmer still needs distinguishable labels.
+        if(plot.getFarmerId()!=null && landPlotMapper.selectByFarmerId(plot.getFarmerId()).stream().anyMatch(p->java.util.Objects.equals(p.getPlotCode(),plot.getPlotCode())))
+            throw BizException.alreadyExists("本人同名田块，请换一个便于区分的名称");
 
         if (plot.getCropId() != null && cropTypeMapper.selectById(plot.getCropId()) == null)
             throw BizException.notFound("作物");

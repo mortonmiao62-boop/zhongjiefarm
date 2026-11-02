@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { reactive, ref, watch, onBeforeUnmount } from "vue";
 import { http } from "../api/client";
+import { useSaveFeedback } from "../composables/useSaveFeedback";
+import PageSkeleton from "./PageSkeleton.vue";
+const feedback = useSaveFeedback();
 const props = defineProps<{
   plotId: number;
   disabled?: boolean;
@@ -28,6 +31,7 @@ watch(
   () => props.plotId,
   async (id) => {
     const v = ++version;
+    feedback.reset();
     Object.keys(values).forEach(
       (key) => (values[key as keyof typeof values] = ""),
     );
@@ -68,6 +72,7 @@ async function save() {
     if (v !== version) return;
     updatedAt.value = data.updatedAt;
     message.value = "已保存为自报条件。下次分析会读取，旧分析不会自动改写。";
+    feedback.success();
     emit("saved");
   } catch (e) {
     if (v === version) error.value = (e as Error).message;
@@ -83,10 +88,10 @@ async function save() {
     <p v-if="updatedAt" class="small-label">
       本次作物条件更新于 {{ new Date(updatedAt).toLocaleString("zh-CN") }}
     </p>
-    <p v-if="loading" role="status">正在读取田块条件…</p>
+    <PageSkeleton v-if="loading" kind="conditions" />
     <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
-    <form @submit.prevent="save">
+    <form v-show="!loading" @submit.prevent="save">
       <fieldset :disabled="loading || saving || disabled">
         <label
           >所在地区<input
@@ -121,8 +126,18 @@ async function save() {
           >已发生的播种或移栽日期<input v-model="values.sowingDate" type="date"
         /></label>
         <label>品种名称<input v-model="values.variety" maxlength="60" /></label>
-        <button class="button secondary">
-          {{ saving ? "正在保存…" : "保存田块条件" }}
+        <button
+          class="button secondary"
+          :class="{ 'save-success': feedback.succeeded.value }"
+          :disabled="feedback.succeeded.value"
+        >
+          {{
+            saving
+              ? "正在保存…"
+              : feedback.succeeded.value
+                ? "✓ 已保存"
+                : "保存田块条件"
+          }}
         </button>
       </fieldset>
     </form>

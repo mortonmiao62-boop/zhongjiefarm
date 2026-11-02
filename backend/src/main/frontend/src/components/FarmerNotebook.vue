@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import FieldConditionsForm from "./FieldConditionsForm.vue";
+import { useSaveFeedback } from "../composables/useSaveFeedback";
 import { http } from "../api/client";
 import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
@@ -21,6 +23,48 @@ const linkedAdvice = ref<{
   action: string;
 } | null>(null);
 const savedAdvice = ref("");
+const router = useRouter();
+function localNow() {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16);
+}
+const occurredAt = ref(localNow()),
+  savedRecordPlot = ref<number | null>(null),
+  finishNote = ref("");
+async function finishCycle() {
+  const id = farm.selectedId,
+    cropId = farm.selected?.cropId;
+  if (id == null || busy.value || props.disabled) return;
+  busy.value = true;
+  error.value = "";
+  try {
+    await http.post(`/web/ai/fields/${id}/finish`, {
+      cropId,
+      confirmed: true,
+      note: finishNote.value,
+    });
+    await farm.load();
+    await farm.select(id);
+    message.value = "本茬已结束，历史记录保留。";
+  } catch (e) {
+    error.value = (e as Error).message;
+  } finally {
+    busy.value = false;
+  }
+}
+function askFromRecord() {
+  if (savedRecordPlot.value != null)
+    void router.push({
+      path: "/assistant",
+      query: {
+        plot: String(savedRecordPlot.value),
+        q: "请结合我刚填写的农事记录，给出当前种植建议；先核对实际发生时间和缺少的信息。",
+      },
+    });
+}
+const recordFeedback = useSaveFeedback();
 function openForAdvice(run: AgentRun, index: number) {
   if (
     props.disabled ||
@@ -40,6 +84,8 @@ function openForAdvice(run: AgentRun, index: number) {
   };
   stage.value = "建议反馈";
   savedAdvice.value = "";
+  savedRecordPlot.value = null;
+  occurredAt.value = localNow();
   openNotebook();
 }
 const notebook = ref<HTMLElement>();
@@ -63,6 +109,7 @@ const farm = useFarmStore(),
 const records = ref<
   {
     recordId: number;
+    cropId?: number | null;
     stage: string;
     description: string;
     recordTime: string;
@@ -76,18 +123,60 @@ const stage = ref("日常观察"),
   busy = ref(false);
 const filter = ref("all"),
   visibleCount = ref(20);
-const filteredRecords = computed(() =>
-  records.value.filter(
-    (r) =>
-      filter.value === "all" ||
-      (filter.value === "conditions"
-        ? r.stage === "地块条件更新"
-        : filter.value === "correction"
-          ? r.stage === "记录更正"
-          : r.stage !== "地块条件更新" && r.stage !== "记录更正"),
+const historyScope = ref("current");
+const cycleBoundary = computed(() =>
+  Math.max(
+    0,
+    ...records.value
+      .filter(
+        (r) =>
+          ["本茬开始", "本茬结束"].includes(r.stage) ||
+          (r.stage === "地块条件更新" &&
+            r.description.includes("作物登记变更后重置")),
+      )
+      .map((r) => r.recordId),
   ),
 );
-function describeRecord(r: { stage: string; description: string }) {
+const filteredRecords = computed(() =>
+  [...records.value]
+    .sort(
+      (a, b) =>
+        new Date(b.recordTime).getTime() - new Date(a.recordTime).getTime() ||
+        b.recordId - a.recordId,
+    )
+    .filter(
+      (r) =>
+        (historyScope.value === "all" ||
+          ((r.cropId === undefined || r.cropId === farm.selected?.cropId) &&
+            r.recordId >= cycleBoundary.value)) &&
+        (filter.value === "all" ||
+          (filter.value === "conditions"
+            ? r.stage === "地块条件更新"
+            : filter.value === "correction"
+              ? r.stage === "记录更正"
+              : r.stage !== "地块条件更新" && r.stage !== "记录更正")),
+    ),
+);
+function correctionFor(r: { recordId?: number }) {
+  return records.value
+    .filter(
+      (item) =>
+        item.stage === "记录更正" &&
+        item.description.startsWith(`更正记录 #${r.recordId}（原记录保留）：`),
+    )
+    .sort((a, b) => b.recordId - a.recordId)[0];
+}
+function describeRecord(r: {
+  recordId?: number;
+  stage: string;
+  description: string;
+}) {
+  const corrected = correctionFor(r);
+  if (corrected)
+    return (
+      "已更正：" +
+      corrected.description.replace(/^更正记录 #\d+（原记录保留）：/, "")
+    );
   if (r.stage !== "地块条件更新") return r.description;
   try {
     const data = JSON.parse(r.description);
@@ -130,12 +219,17 @@ watch(() => [farm.selectedId, user.farmer?.farmerId], load, {
   immediate: true,
 });
 async function load() {
+  recordFeedback.reset();
+  savedRecordPlot.value = null;
+  occurredAt.value = localNow();
+  finishNote.value = "";
   const v = ++version;
   records.value = [];
   error.value = "";
   message.value = "";
   description.value = "";
   filter.value = "all";
+  historyScope.value = "current";
   visibleCount.value = 20;
   linkedAdvice.value = null;
   savedAdvice.value = "";
@@ -170,11 +264,14 @@ async function saveRecord() {
       description: description.value,
       sourceRunId: linkedAdvice.value?.runId,
       actionIndex: linkedAdvice.value?.actionIndex,
+      occurredAt: new Date(occurredAt.value).getTime(),
     });
     if (id === farm.selectedId) {
       await load();
       savedAdvice.value = related || "";
       message.value = related ? "已保存，可请助手复查" : "农事记录已保存";
+      recordFeedback.success();
+      savedRecordPlot.value = id;
     }
   } catch (e) {
     error.value = (e as Error).message;
@@ -295,6 +392,40 @@ async function saveCorrection() {
       >
         请助手复查
       </button>
+      <button
+        v-else-if="savedRecordPlot != null"
+        class="button secondary"
+        type="button"
+        @click="askFromRecord"
+      >
+        结合记录问助手
+      </button>
+      <details
+        v-if="
+          props.standalone &&
+          props.section === 'profile' &&
+          farm.selected?.plotStatus === 1
+        "
+        class="cycle-controls"
+      >
+        <summary>结束本茬种植</summary>
+        <p>确认作物已收获或移除。历史保留，田块恢复休耕。</p>
+        <label
+          >结束说明<input
+            v-model="finishNote"
+            maxlength="200"
+            placeholder="例如：玉米已收获，地块清理完成"
+            :disabled="busy"
+        /></label>
+        <button
+          class="button secondary"
+          type="button"
+          :disabled="busy || !finishNote.trim()"
+          @click="finishCycle"
+        >
+          确认已结束，恢复休耕
+        </button>
+      </details>
       <form
         v-if="
           farm.selected && (!props.standalone || props.section === 'record')
@@ -302,6 +433,14 @@ async function saveCorrection() {
         @submit.prevent="saveRecord"
       >
         <h4>记一笔 · {{ farm.selected.plotCode }}</h4>
+        <label
+          >实际发生时间<input
+            v-model="occurredAt"
+            type="datetime-local"
+            required
+            :max="localNow()"
+            :disabled="busy || props.disabled"
+        /></label>
         <aside v-if="linkedAdvice" class="linked-advice">
           <b>关联建议 · 第{{ linkedAdvice.actionIndex + 1 }}步</b>
           <p>{{ linkedAdvice.action }}</p>
@@ -348,7 +487,13 @@ async function saveCorrection() {
           class="button primary"
           :disabled="busy || props.disabled || !description.trim()"
         >
-          {{ busy ? "保存中…" : "保存农事记录" }}
+          {{
+            busy
+              ? "保存中…"
+              : recordFeedback.succeeded.value
+                ? "✓ 已保存"
+                : "保存农事记录"
+          }}
         </button>
       </form>
       <details
@@ -359,6 +504,16 @@ async function saveCorrection() {
         class="notebook-history"
       >
         <summary>查看已填写记录（{{ records.length }}）</summary>
+        <label
+          >种植范围<select v-model="historyScope" @change="visibleCount = 20">
+            <option value="current">当前这一茬</option>
+            <option value="all">全部历史种植</option>
+          </select></label
+        >
+        <small
+          v-if="!cycleBoundary && records.length && historyScope === 'current'"
+          >旧记录未分茬，请核对实际日期。</small
+        >
         <label
           >筛选农事时间线<select
             aria-label="筛选农事时间线"
@@ -387,6 +542,10 @@ async function saveCorrection() {
             }}</small
           >
           <p>{{ describeRecord(r) }}</p>
+          <details v-if="correctionFor(r)">
+            <summary>查看更正前原文</summary>
+            <p>{{ r.description }}</p>
+          </details>
           <small v-if="r.stage === '建议反馈'"
             >这是自报反馈，关联建议不等于已经执行。</small
           >
@@ -401,6 +560,7 @@ async function saveCorrection() {
           <button
             v-if="
               r.stage !== '地块条件更新' &&
+              !['记录更正', '本茬开始', '本茬结束'].includes(r.stage) &&
               r.operator === '农户自报#' + user.farmer.farmerId
             "
             class="text-link"

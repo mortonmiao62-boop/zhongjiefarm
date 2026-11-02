@@ -38,18 +38,7 @@ function openFields(tab: "profile" | "record") {
 function recordToday() {
   openFields("record");
 }
-function recordAction(index: number) {
-  if (current.value?.plotId != null)
-    void router.push({
-      path: "/fields",
-      query: {
-        plot: String(current.value.plotId),
-        tab: "record",
-        run: current.value.id,
-        action: String(index),
-      },
-    });
-}
+const contextOpen = ref(false);
 const emit = defineEmits<{ (e: "login"): void }>();
 const farm = useFarmStore(),
   user = useUserStore(),
@@ -64,6 +53,15 @@ const busy = ref(false),
   showUpload = ref(false),
   cancelRequested = ref(false);
 const recoveryNotice = ref("");
+const reminderNow = ref(Date.now());
+let reminderTicker: ReturnType<typeof setInterval> | undefined;
+onActivated(() => {
+  reminderNow.value = Date.now();
+  clearInterval(reminderTicker);
+  reminderTicker = setInterval(() => (reminderNow.value = Date.now()), 30000);
+});
+onDeactivated(() => clearInterval(reminderTicker));
+onBeforeUnmount(() => clearInterval(reminderTicker));
 const lastPhoto = ref<{ runId: string; image: string } | null>(null);
 const working = computed(() => busy.value || isRunning(current.value));
 watch(
@@ -385,14 +383,31 @@ function enter(e: KeyboardEvent) {
     v-if="route.query.mode === 'planting'"
     @login="emit('login')"
   />
-  <div v-else class="agent-page page-enter">
+  <div
+    v-else
+    class="agent-page studio-agent page-enter"
+    :class="{ 'context-open': contextOpen }"
+  >
     <section class="agent-toolbar">
       <div>
-        <h1>农事助手<span class="small-ai-badge">AI</span></h1>
+        <h1>
+          <Icon name="leaf" :size="23" />农事助手<span class="small-ai-badge"
+            >AI</span
+          >
+        </h1>
         <router-link v-if="farm.selected" to="/" class="text-link"
           >返回农田 · {{ farm.selected.plotCode }}</router-link
         >
       </div>
+      <button
+        type="button"
+        class="button secondary context-toggle"
+        :aria-expanded="contextOpen"
+        aria-controls="agent-context-panel"
+        @click="contextOpen = !contextOpen"
+      >
+        田块与历史
+      </button>
       <button class="button secondary" :disabled="working" @click="reset">
         <Icon name="plus" :size="16" />新对话
       </button>
@@ -404,7 +419,7 @@ function enter(e: KeyboardEvent) {
           router.push({ path: '/assistant', query: { mode: 'planting' } })
         "
       >
-        我想种什么 →
+        种植规划 →
       </button>
       <button
         :disabled="working"
@@ -413,9 +428,9 @@ function enter(e: KeyboardEvent) {
           showUpload = true;
         "
       >
-        作物长得不对劲 →
+        拍照提问 →
       </button>
-      <button :disabled="working" @click="recordToday">记录今天的农事 →</button>
+      <button :disabled="working" @click="recordToday">记农事 →</button>
     </nav>
     <div class="agent-layout agent-v1">
       <div class="conversation">
@@ -434,8 +449,7 @@ function enter(e: KeyboardEvent) {
                 "
               >
                 <Icon name="camera" :size="20" /><span
-                  ><b>叶片发黄，该先检查什么？</b
-                  ><small>照片观察 · 农技依据 · 自己动手检查</small></span
+                  ><b>叶片发黄，该先检查什么？</b><small>叶片观察</small></span
                 ><Icon name="arrow" :size="17" /></button
               ><button
                 @click="
@@ -444,8 +458,7 @@ function enter(e: KeyboardEvent) {
                 "
               >
                 <Icon name="drop" :size="20" /><span
-                  ><b>这块田需要浇水吗？</b
-                  ><small>先核实环境和土壤信息</small></span
+                  ><b>这块田需要浇水吗？</b><small>水分管理</small></span
                 ><Icon name="arrow" :size="17" />
               </button>
             </div>
@@ -461,7 +474,6 @@ function enter(e: KeyboardEvent) {
             @cancel="action('cancel')"
             @refresh="action('refresh')"
             @restore="restoreQuestion"
-            @record-action="recordAction"
             @answer="answerQuestions"
             @saved="adoptRun"
           />
@@ -482,7 +494,7 @@ function enter(e: KeyboardEvent) {
             />
             <div v-else class="attached-photo">
               <img :src="draft.image" alt="待分析的作物照片" /><span
-                >照片会与本次问题一起分析</span
+                >本次提问的照片</span
               ><button
                 class="text-link"
                 :disabled="working"
@@ -497,8 +509,7 @@ function enter(e: KeyboardEvent) {
           </div>
           <form class="composer" @submit.prevent="send()">
             <div class="composer-context">
-              <Icon name="pin" :size="14" /><span>{{ context }}</span
-              ><span v-if="current" class="small-label">继续当前地块对话</span>
+              <Icon name="pin" :size="14" /><span>{{ context }}</span>
             </div>
             <textarea
               v-model="input"
@@ -506,7 +517,7 @@ function enter(e: KeyboardEvent) {
               rows="2"
               maxlength="4000"
               aria-label="向农事助手提问"
-              placeholder="描述症状，也可以补充生长阶段、最近浇水和施肥情况…"
+              placeholder="描述田里情况，补充最近的浇水、施肥等操作…"
               @keydown.enter="enter"
             />
             <div class="composer-actions">
@@ -530,7 +541,7 @@ function enter(e: KeyboardEvent) {
           </form>
         </div>
       </div>
-      <aside class="context-panel">
+      <aside id="agent-context-panel" class="context-panel">
         <section class="field-shortcuts">
           <h3>田块资料</h3>
 
@@ -586,6 +597,21 @@ function enter(e: KeyboardEvent) {
           >
             <b>{{ r.question }}</b
             ><small>{{ r.plotCode }} · {{ statusName(r.status) }}</small>
+            <small v-if="r.reviewReminderAt" class="history-reminder"
+              >{{
+                r.reviewReminderAt <= reminderNow ? "已到复查时间" : "待复查"
+              }}
+              ·
+              {{
+                new Date(r.reviewReminderAt).toLocaleString("zh-CN", {
+                  month: "2-digit",
+                  day: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                })
+              }}</small
+            >
           </button>
         </div>
         <div class="context-divider"></div>

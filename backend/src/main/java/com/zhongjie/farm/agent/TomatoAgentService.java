@@ -73,6 +73,8 @@ public class TomatoAgentService {
             previous = get(request.previousRunId, farmerId);
             if (!Objects.equals(previous.plotId, request.plotId) || (planting != "planting".equals(previous.mode))) throw BizException.wrongParam("继续对话时请保持同一地块与任务类型，或开始新对话");
             if (running(previous)) throw new BizException(409, "上一任务尚未完成");
+            if(!planting && (!Objects.equals(previous.cropId,plot.getCropId()) || previous.createdAt<CropJournal.currentSince(growth.byPlot(plot.getPlotId()))))
+                throw new BizException(409,"已开始新的种植，请为当前这一茬新建提问，旧分析仍可查看");
         }
         AgentRun.InspectionFeedback feedback = review ? InspectionReview.validate(previous,request.observation,request.photos) : null;
         if(review && (request.imageBase64!=null || !Objects.equals(previous.cropId,plot.getCropId())))throw BizException.wrongParam("地块作物已变化或照片提交方式不匹配，请新建诊断");
@@ -101,7 +103,7 @@ public class TomatoAgentService {
         run.createdAt = run.updatedAt = System.currentTimeMillis();
         try {
             if(review) for(AgentRun.PhotoInput photo:request.photos) run.feedback.photos.add(photoStore.save(photo));
-            store.insert(run);
+            if(review)store.insertReview(run,previous.id);else store.insert(run);
         } catch(RuntimeException e) {if(review)run.feedback.photos.forEach(p->photoStore.discard(p.id));throw e;}
         active.add(run.id); farmerActive.put(farmerId, run.id);
         final String image=request.imageBase64;
@@ -419,7 +421,8 @@ public class TomatoAgentService {
             if(conditions.growthStage==null || conditions.growthStage.isEmpty())missing.add("生育期未填写");
             if(conditions.waterSource==null || conditions.waterSource.isEmpty())missing.add("水源条件未填写");
         }
-        Object out = map("plot", plot, "crop", r.cropName, "growthRecords", records == null ? Collections.emptyList() : records.stream().limit(8).collect(Collectors.toList()),
+        Object out = map("plot", plot, "crop", r.cropName, "growthRecords", CropJournal.recent(records,r.cropId,12),
+            "journalScope","仅当前作物、本茬边界之后的近期有效记录；更正后的内容优先。旧数据没有茬次标记时，同作物往年记录可能混杂，需核实实际日期。未记录不代表未操作。",
             "fieldConditions",conditions,"conditionsLimitation","条件是农户自报，生育期应结合更新时间复核，不自动按日历推断；更换作物后不沿用旧作物条件；缺口按问题相关性选择，不要求每次补齐全部项目",
             "missing", missing);
         addEvidence(r, "FIELD", "field", "我的地块与已填写的农事记录", "land_plot 地块登记 / growth_record 农事记录", null, encode(out), "历史登记及农户自报；无记录不代表未浇水或未施肥，需向农户询问");
@@ -464,7 +467,7 @@ public class TomatoAgentService {
     private String resultSummary(Object value) {
         if(value instanceof Map) {
             Map<?,?> result=(Map<?,?>)value;
-            if(result.get("growthRecords") instanceof List)return "读取当前地块与"+((List<?>)result.get("growthRecords")).size()+"条已填写农事记录；未填写不等于未操作";
+            if(result.get("growthRecords") instanceof List)return "已参考当前田块与"+((List<?>)result.get("growthRecords")).size()+"条近期有效农事记录";
             if(result.containsKey("sampleCount"))return "近24小时共"+result.get("sampleCount")+"条环境记录；不是土壤含水量实测";
             if(result.get("matches") instanceof List)return "检索到"+((List<?>)result.get("matches")).size()+"条适用资料；"+String.valueOf(result.containsKey("retrievalStatus")?result.get("retrievalStatus"):"请核对来源范围");
             if(result.containsKey("plan"))return "已整理为自用清单，尚未执行农事或申请服务";

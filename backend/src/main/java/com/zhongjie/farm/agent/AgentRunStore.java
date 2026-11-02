@@ -29,6 +29,15 @@ public class AgentRunStore {
         init();
         jdbc.update("INSERT INTO ai_agent_run(id,farmer_id,status,created_at,updated_at,payload) VALUES(?,?,?,?,?,?)", run.id, run.farmerId, run.status, run.createdAt, run.updatedAt, encode(run));
     }
+    public void insertReview(AgentRun run,String previousId) {
+        init();
+        transactions.execute(tx -> {
+            AgentRun previous=read(previousId,run.farmerId,true);
+            insert(run);
+            if(previous.reviewReminderAt>0){previous.reviewReminderAt=0;save(previous);}
+            return null;
+        });
+    }
     public void save(AgentRun run) {
         run.updatedAt = System.currentTimeMillis();
         jdbc.update("UPDATE ai_agent_run SET status=?,updated_at=?,payload=? WHERE id=? AND farmer_id=?", run.status, run.updatedAt, encode(run), run.id, run.farmerId);
@@ -42,6 +51,11 @@ public class AgentRunStore {
         List<AgentRun> rows=jdbc.query("SELECT payload FROM ai_agent_run WHERE id=? AND farmer_id=?",(rs,n)->decode(rs.getString(1)),id,farmerId);return rows.isEmpty()?null:rows.get(0);
     }
     public List<AgentRun> recent(Long farmerId) {return recent(farmerId,20);}
+    public List<AgentRun> reminderCandidates(Long farmerId) {
+        init();
+        return jdbc.query("SELECT payload FROM ai_agent_run WHERE farmer_id=? AND payload LIKE ? AND payload NOT LIKE ?",
+            (rs,n)->decode(rs.getString(1)),farmerId,"%\"reviewReminderAt\":%","%\"reviewReminderAt\":0%");
+    }
     public List<AgentRun> recent(Long farmerId,int limit) {
         init();return jdbc.query("SELECT payload FROM ai_agent_run WHERE farmer_id=? ORDER BY created_at DESC LIMIT ?", (rs,n)->decode(rs.getString(1)),farmerId,Math.min(200,Math.max(1,limit)));
     }

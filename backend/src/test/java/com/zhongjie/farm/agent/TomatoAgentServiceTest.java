@@ -20,6 +20,14 @@ import static org.mockito.Mockito.*;
 
 /** Real journal/row locks/transactions in isolated H2 MySQL mode; model and farm APIs are fixtures. */
 class TomatoAgentServiceTest {
+    @Test void reminderLookupIncludesOlderTasksAndExcludesOtherAccountsAndClearedReminders(){
+        AgentRun due=draft();due.reviewReminderAt=System.currentTimeMillis()-1000;due.createdAt=1;store.save(due);
+        for(int i=0;i<25;i++){AgentRun other=draft();other.createdAt=System.currentTimeMillis()+i;store.save(other);}
+        AgentRun foreign=new AgentRun();foreign.id=UUID.randomUUID().toString();foreign.reviewReminderAt=due.reviewReminderAt;foreign.farmerId=8L;store.insert(foreign);
+        List<AgentRun> reminders=store.reminderCandidates(7L);
+        assertEquals(1,reminders.size());assertEquals(due.id,reminders.get(0).id);
+        due.reviewReminderAt=0;store.save(due);assertTrue(store.reminderCandidates(7L).isEmpty());
+    }
     @Test void farmerCanSaveChecklistWithoutCreatingOrderAndRetryIsIdempotent() {
         AgentRun run = draft();
         AgentRun saved = agent.saveCare(run.id, 7L, confirmation());

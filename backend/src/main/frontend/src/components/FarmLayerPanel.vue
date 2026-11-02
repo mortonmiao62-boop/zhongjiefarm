@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useFarmStore } from "../stores/farm";
 const props = defineProps<{
   layer: "crop" | "environment" | "warning" | "planning";
+  virtualOnly?: boolean;
 }>();
 const emit = defineEmits<{ (e: "choose", key: number): void }>();
 const farm = useFarmStore();
@@ -25,7 +26,9 @@ const warningPlots = computed(() =>
   farm.plots.filter((p) => farm.pending.some((w) => w.plotId === p.plotId)),
 );
 const planningPlots = computed(() =>
-  farm.plots.filter((p) => p.plotStatus !== 1).slice(0, 1),
+  props.virtualOnly
+    ? []
+    : farm.plots.filter((p) => p.plotStatus !== 1).slice(0, 1),
 );
 </script>
 <template>

@@ -20,6 +20,36 @@ public class FarmerNotebookController {
     @Resource private GrowthRecordService growth;
     @Resource private AgentRunStore runs;
     @Resource private FieldConditions conditions;
+    @Resource private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Resource private org.springframework.transaction.support.TransactionTemplate transactions;
+    @Resource private GrowthRecordSchema schema;
+    @Resource private FieldNameSchema names;
+    public static class FinishInput { public Long cropId; public boolean confirmed; public String note; }
+    @FarmerOnly @PostMapping("/{id}/finish")
+    public FarmResponse<Void> finish(@PathVariable Long id,@RequestBody FinishInput input,HttpSession session) {
+        Long fid=Auths.requireFarmerId(session);
+        if(input==null || !input.confirmed)throw BizException.wrongParam("请确认本茬已结束、田块恢复休耕");
+        String note=text(input.note,200,"结束说明");
+        schema.ensureLongDescriptions();
+        transactions.execute(tx->{
+            jdbc.queryForList("SELECT plot_id FROM land_plot WHERE plot_id=? FOR UPDATE",id);
+            LandPlot plot=own(id,fid);
+            if(plot.getCropId()==null && Integer.valueOf(0).equals(plot.getPlotStatus())) {
+                java.util.List<GrowthRecord> journal=growth.byPlot(id);
+                if(journal!=null && journal.stream().filter(r->"本茬结束".equals(r.getStage()))
+                    .max(java.util.Comparator.comparing(GrowthRecord::getRecordId)).filter(r->java.util.Objects.equals(input.cropId,r.getCropId()) && note.equals(r.getDescription()) && ("农户自报#"+fid).equals(r.getOperator())).isPresent())return null;
+            }
+            if(!java.util.Objects.equals(plot.getCropId(),input.cropId) || !Integer.valueOf(1).equals(plot.getPlotStatus()))
+                throw new BizException(409,"当前种植已变化，请刷新田块后再确认");
+            growth.add(id,plot.getCropId(),"本茬结束",note,null,"农户自报#"+fid);
+            plot.setCropId(null);plot.setPlotStatus(0);
+            // MyBatis selective updates cannot write a null crop_id.
+            jdbc.update("UPDATE land_plot SET crop_id=NULL,plot_status=0 WHERE plot_id=? AND farmer_id=?",id,fid);
+            conditions.resetForCropChange(id,fid,null);
+            return null;
+        });
+        return FarmResponse.okMsg("本茬已结束，历史记录保留",null);
+    }
     @FarmerOnly @GetMapping("/{id}/conditions")
     public FarmResponse<FieldConditions.Snapshot> conditions(@PathVariable Long id,HttpSession session) {
         Long fid=Auths.requireFarmerId(session);LandPlot plot=own(id,fid);
@@ -36,10 +66,11 @@ public class FarmerNotebookController {
         public Long cropId;
         public boolean confirmCropChange;
     }
-    public static class RecordInput { public String stage, description, sourceRunId; public Integer actionIndex; }
+    public static class RecordInput { public String stage, description, sourceRunId; public Integer actionIndex; public Long occurredAt; }
     @FarmerOnly @PostMapping
     public FarmResponse<Long> create(@RequestBody FieldInput input, HttpSession session) {
         Long fid = Auths.requireFarmerId(session);
+        names.ensureDisplayNames();
         if (input == null || input.area == null) throw BizException.wrongParam("请填写面积");
         LandPlot plot = new LandPlot();
         plot.setPlotCode(text(input.name, 40, "地块名称"));
@@ -49,8 +80,11 @@ public class FarmerNotebookController {
         return FarmResponse.ok(plots.saveLandPlot(plot));
     }
     @FarmerOnly @PostMapping("/{id}")
-    @org.springframework.transaction.annotation.Transactional
     public FarmResponse<Void> update(@PathVariable Long id, @RequestBody FieldInput input, HttpSession session) {
+        names.ensureDisplayNames();
+        schema.ensureLongDescriptions();
+        return transactions.execute(tx->{
+        jdbc.queryForList("SELECT plot_id FROM land_plot WHERE plot_id=? FOR UPDATE",id);
         LandPlot plot = own(id, Auths.requireFarmerId(session));
         if (input == null || input.area == null) throw BizException.wrongParam("请填写面积");
         boolean cropChanged=!java.util.Objects.equals(plot.getCropId(), input.cropId);
@@ -59,8 +93,10 @@ public class FarmerNotebookController {
         plot.setPlotCode(text(input.name,40,"地块名称")); plot.setSoilType(text(input.soil,40,"土壤类型"));
         plot.setPlotArea(input.area); plot.setCropId(input.cropId); plot.setPlotStatus(input.cropId == null ? 0 : 1);
         plots.modifyLandPlot(plot);
+        if(input.cropId==null)jdbc.update("UPDATE land_plot SET crop_id=NULL WHERE plot_id=?",id);
         if(cropChanged)conditions.resetForCropChange(id,Auths.requireFarmerId(session),input.cropId);
         return FarmResponse.okMsg("地块信息已更新，旧任务保留原分析", null);
+        });
     }
     @FarmerOnly @PostMapping("/{id}/records/{recordId}/correction")
     public FarmResponse<Void> correct(@PathVariable Long id, @PathVariable Long recordId, @RequestBody RecordInput input, HttpSession session) {
@@ -68,6 +104,7 @@ public class FarmerNotebookController {
         List<GrowthRecord> records=growth.byPlot(id);
         GrowthRecord original=records==null?null:records.stream().filter(r->recordId.equals(r.getRecordId())).findFirst().orElse(null);
         if(original==null || !("农户自报#"+fid).equals(original.getOperator())) throw BizException.notFound("本人填写的农事记录");
+        if(java.util.Arrays.asList(FieldConditions.RECORD_STAGE,"记录更正","本茬开始","本茬结束").contains(original.getStage()))throw BizException.wrongParam("请更正实际农事记录；田块条件请通过专用入口维护");
         if(input==null) throw BizException.wrongParam("请填写更正说明");
         growth.add(id,original.getCropId(),"记录更正","更正记录 #"+recordId+"（原记录保留）："+text(input.description,900,"更正说明"),null,"农户自报#"+fid);
         return FarmResponse.okMsg("更正说明已追加，原记录和旧分析仍保留",null);
@@ -82,7 +119,9 @@ public class FarmerNotebookController {
         Long fid = Auths.requireFarmerId(session);
         LandPlot plot = own(id, fid);
         if (input == null) throw BizException.wrongParam("请填写农事记录");
-        if(FieldConditions.RECORD_STAGE.equals(input.stage==null?null:input.stage.trim()))throw BizException.wrongParam("田块条件请通过专用入口更新");
+        if(java.util.Arrays.asList(FieldConditions.RECORD_STAGE,"本茬开始","本茬结束","记录更正").contains(input.stage==null?null:input.stage.trim()))throw BizException.wrongParam("请通过对应专用入口维护条件、更正或种植状态");
+        long occurred=input.occurredAt==null?System.currentTimeMillis():input.occurredAt;
+        if(occurred>System.currentTimeMillis()+300000 || occurred<System.currentTimeMillis()-366L*86400000)throw BizException.wrongParam("请选择最近一年内实际发生的时间");
         String description=text(input.description, 1000, "实际发生的情况");
         if(input.sourceRunId!=null) {
             AgentRun source=runs.get(input.sourceRunId,fid);
@@ -94,8 +133,13 @@ public class FarmerNotebookController {
             description="[关联建议任务 "+source.id+"，步骤"+(input.actionIndex+1)+"："+source.plan.actions.get(input.actionIndex)+"；建议不代表已执行] 实际自报："+description;
             if(description.length()>1000)throw BizException.wrongParam("关联建议后记录过长，请缩短实际情况描述");
         } else if(input.actionIndex!=null)throw BizException.wrongParam("缺少关联建议任务");
-        growth.add(id, plot.getCropId(), text(input.stage, 30, "记录类型或阶段"),
-            description, null, "农户自报#" + fid);
+        java.util.List<GrowthRecord> journal=growth.byPlot(id);
+        java.util.Optional<GrowthRecord> cycleStart=journal==null?java.util.Optional.empty():journal.stream().filter(r->"本茬开始".equals(r.getStage()))
+            .max(java.util.Comparator.comparing(GrowthRecord::getRecordId));
+        if(cycleStart.isPresent() && cycleStart.get().getRecordTime()!=null && occurred<cycleStart.get().getRecordTime().getTime())
+            throw BizException.wrongParam("该时间早于本茬播种，请核对日期；历史农事请在原记录中补充更正");
+        growth.addAt(id, plot.getCropId(), text(input.stage, 30, "记录类型或阶段"),
+            description, null, "农户自报#" + fid,new java.util.Date(occurred));
         return FarmResponse.okMsg("农事记录已保存", null);
     }
     private LandPlot own(Long id, Long fid) {

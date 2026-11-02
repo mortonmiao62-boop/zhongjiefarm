@@ -35,6 +35,10 @@ public class GrowthRecordServiceImpl implements GrowthRecordService {
      */
     @Override
     public void add(Long plotId, Long cropId, String stage, String description, String image, String operator) {
+        addAt(plotId,cropId,stage,description,image,operator,new Date());
+    }
+    @Override
+    public void addAt(Long plotId, Long cropId, String stage, String description, String image, String operator, Date occurredAt) {
         if (plotId == null) throw BizException.wrongParam("请选择地块");
         if (stage == null || stage.isEmpty()) throw BizException.wrongParam("请选择生长阶段");
         if(description!=null && description.length()>300)schema.ensureLongDescriptions();
@@ -42,7 +46,7 @@ public class GrowthRecordServiceImpl implements GrowthRecordService {
         g.setPlotId(plotId);
         g.setCropId(cropId);
         g.setStage(stage);
-        g.setRecordTime(new Date());
+        g.setRecordTime(occurredAt);
         g.setDescription(description);
         g.setImage(image);
         g.setOperator(operator != null && !operator.isEmpty() ? operator : "管理员");

@@ -2,13 +2,13 @@
    种界农田数字化管理平台 · 管理后台样式
    ============================================================ */
 :root{
-  --ad-bg:#f4f7f4;
-  --ad-side-bg:linear-gradient(180deg,#123c22 0%,#14532d 55%,#166534 100%);
-  --ad-green:#16a34a;
-  --ad-green-2:#22c55e;
-  --ad-ink:#1f2937;
-  --ad-muted:#6b7280;
-  --ad-border:#e9efe9;
+  --ad-bg:#f6f4ef;
+  --ad-side-bg:linear-gradient(180deg,#315e50 0%,#284f42 55%,#315e50 100%);
+  --ad-green:#285647;
+  --ad-green-2:#477764;
+  --ad-ink:#293b35;
+  --ad-muted:#6d7972;
+  --ad-border:#e4e2d9;
   --ad-shadow:0 6px 22px rgba(17,24,39,.06);
 }
 
@@ -26,7 +26,7 @@ body{ background:var(--ad-bg); color:var(--ad-ink); font-size:14px; }
   display:flex;align-items:center;gap:.6rem;
 }
 .admin-side .brand .logo-mark{
-  width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#22c55e,#4ade80);
+  width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#477764,#87a997);
   display:inline-flex;align-items:center;justify-content:center;font-size:19px;
   box-shadow:0 8px 18px rgba(34,197,94,.35);
 }
@@ -39,8 +39,8 @@ body{ background:var(--ad-bg); color:var(--ad-ink); font-size:14px; }
 .admin-nav .nav-item i{ font-size:1.05rem;opacity:.9; }
 .admin-nav .nav-item:hover{ background:rgba(255,255,255,.08);color:#fff; }
 .admin-nav .nav-item.active{
-  background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;
-  box-shadow:0 8px 20px rgba(22,163,74,.4);
+  background:rgba(255,255,255,.12);color:#fffaf0;
+  box-shadow:inset 3px 0 #d7b774;
 }
 .admin-side .side-foot{ padding:1rem 1.4rem;border-top:1px solid rgba(255,255,255,.1);font-size:.82rem; }
 
@@ -67,8 +67,8 @@ body{ background:var(--ad-bg); color:var(--ad-ink); font-size:14px; }
 .ad-stat .ico{ width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0; }
 .ad-stat .num{ font-size:1.9rem;font-weight:800;line-height:1; }
 .ad-stat .lbl{ color:var(--ad-muted);font-size:.82rem;margin-top:.25rem; }
-.ico-green{ background:#dcfce7;color:#16a34a; }
-.ico-amber{ background:#fef3c7;color:#d97706; }
+.ico-green{ background:#e6eee8;color:#285647; }
+.ico-amber{ background:#f7f0df;color:#d97706; }
 .ico-sky{ background:#e0f2fe;color:#0284c7; }
 .ico-rose{ background:#ffe4e6;color:#e11d48; }
 
@@ -86,25 +86,25 @@ body{ background:var(--ad-bg); color:var(--ad-ink); font-size:14px; }
 /* 按钮 */
 .btn-ad{
   display:inline-flex;align-items:center;justify-content:center;
-  background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;border:none;
+  background:linear-gradient(135deg,#285647,#477764);color:#fff;border:none;
   border-radius:10px;padding:.42rem 1rem;font-weight:600;font-size:.84rem;
   box-shadow:0 3px 8px rgba(22,163,74,.22);transition:all .18s;
 }
 .btn-ad:hover{ color:#fff;transform:translateY(-1px);box-shadow:0 6px 14px rgba(22,163,74,.3); }
 .btn-ad-ghost{ display:inline-flex;align-items:center;justify-content:center; background:#fff;color:#475569;border:1px solid #e2e8f0;border-radius:10px;padding:.42rem 1rem;font-weight:500;font-size:.84rem;transition:all .18s; }
-.btn-ad-ghost:hover{ border-color:#16a34a;color:#16a34a; }
+.btn-ad-ghost:hover{ border-color:#285647;color:#285647; }
 .btn-ad-danger{ display:inline-flex;align-items:center;justify-content:center; background:#fff;color:#dc2626;border:1px solid #fecaca;border-radius:10px;padding:.42rem 1rem;font-weight:500;font-size:.84rem;transition:all .18s; }
 .btn-ad-danger:hover{ background:#fef2f2;border-color:#ef4444;color:#dc2626; }
 
 /* 分页 */
 .ad-pager{ display:flex;gap:6px;flex-wrap:wrap; }
 .ad-pager button{ width:34px;height:34px;border-radius:9px;border:1px solid #e2e8f0;background:#fff;color:#475569;font-size:.84rem;transition:all .15s; }
-.ad-pager button.on{ background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;border-color:transparent;box-shadow:0 4px 10px rgba(22,163,74,.3); }
-.ad-pager button:hover:not(.on){ border-color:#16a34a;color:#16a34a; }
+.ad-pager button.on{ background:linear-gradient(135deg,#285647,#477764);color:#fff;border-color:transparent;box-shadow:0 4px 10px rgba(22,163,74,.3); }
+.ad-pager button:hover:not(.on){ border-color:#285647;color:#285647; }
 
 /* 表单 */
 .ad-form .form-control,.ad-form .form-select{ border-radius:10px;border-color:#e2e8f0;padding:.5rem .8rem;font-size:.86rem; }
-.ad-form .form-control:focus,.ad-form .form-select:focus{ border-color:#16a34a;box-shadow:0 0 0 .18rem rgba(22,163,74,.12); }
+.ad-form .form-control:focus,.ad-form .form-select:focus{ border-color:#285647;box-shadow:0 0 0 .18rem rgba(22,163,74,.12); }
 .ad-form .form-label{ font-size:.8rem;color:#475569;font-weight:500; }
 
 /* 登录页 */

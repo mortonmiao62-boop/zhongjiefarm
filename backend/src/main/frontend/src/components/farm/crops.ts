@@ -40,6 +40,20 @@ export function buildCrops(
     0.035,
   );
   if (wheat) {
+    for (const side of [-1, 1]) {
+      const leaf = mesh(
+        prototype,
+        sphere,
+        "#a3a158",
+        side * 0.14,
+        0.36,
+        side * 0.04,
+        0.25,
+        0.025,
+        0.055,
+      );
+      leaf.rotation.z = side * 0.45;
+    }
     for (let j = 0; j < 3; j++) {
       mesh(
         prototype,
@@ -81,6 +95,18 @@ export function buildCrops(
     }
     mesh(prototype, sphere, "#edcb67", 0.11, 0.85, 0.08, 0.1, 0.26, 0.1);
     mesh(prototype, cone, "#ddc380", 0, 1.5, 0, 0.1, 0.3, 0.1);
+    for (const side of [-1, 1])
+      mesh(
+        prototype,
+        cone,
+        "#d6bf7c",
+        side * 0.065,
+        1.47,
+        0,
+        0.025,
+        0.24,
+        0.025,
+      ).rotation.z = side * 0.4;
   } else if (tomato) {
     // Upright, staked tomato vines: open leaves keep the fruit clusters visible.
     mesh(prototype, cylinder, "#ad885e", 0.2, 0.7, -0.05, 0.025, 1.4, 0.025);
@@ -184,13 +210,13 @@ export function buildCrops(
     const instances = new T.InstancedMesh(source.geometry, source.material, 48);
     for (let n = 0; n < 48; n++) {
       dummy.position.set(
-        ((n % 8) - 3.5) * 0.77,
+        ((n % 8) - 3.5) * 0.77 + Math.sin(n * 17.3) * 0.055,
         0.51,
-        (Math.floor(n / 8) - 2.5) * 0.88,
+        (Math.floor(n / 8) - 2.5) * 0.88 + Math.cos(n * 9.1) * 0.035,
       );
       dummy.rotation.set(0, Math.sin(n * 12) * 0.2, 0);
-      const s = 0.87 + (n % 5) * 0.045;
-      dummy.scale.setScalar(s);
+      const s = 0.84 + (Math.sin(n * 13.7) + 1) * 0.11;
+      dummy.scale.set(s, s * (0.94 + (n % 3) * 0.055), s);
       dummy.updateMatrix();
       instances.setMatrixAt(
         n,

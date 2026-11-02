@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch, onBeforeUnmount } from "vue";
+import { computed, reactive, ref, watch, onBeforeUnmount, nextTick } from "vue";
 import { runs, isRunning, type AgentRun, type PhotoInput } from "../api/runs";
 import ImageUpload from "./ImageUpload.vue";
 import ReviewComparison from "./ReviewComparison.vue";
@@ -29,6 +29,23 @@ function localTime(value = Date.now()) {
     .slice(0, 16);
 }
 const observedAt = ref(localTime());
+const inspectionForm = ref<HTMLFormElement>();
+async function openForReview(seed = "") {
+  if (!enabled.value || props.busy || saving.value) return;
+  if (!observation.notes.trim() && seed) observation.notes = seed;
+  open.value = true;
+  await nextTick();
+  inspectionForm.value?.scrollIntoView({
+    block: "center",
+    behavior: matchMedia("(prefers-reduced-motion:reduce)").matches
+      ? "auto"
+      : "smooth",
+  });
+  inspectionForm.value
+    ?.querySelector<HTMLTextAreaElement>("textarea")
+    ?.focus({ preventScroll: true });
+}
+defineExpose({ openForReview });
 let submissionId = crypto.randomUUID(),
   fingerprint = "",
   version = 0;
@@ -362,6 +379,7 @@ async function retry() {
     </button>
     <form
       v-if="open && enabled"
+      ref="inspectionForm"
       class="inspection-form"
       @submit.prevent="submit"
     >

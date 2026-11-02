@@ -5,12 +5,15 @@ import { useUserStore } from "./stores/user";
 import { useFarmStore } from "./stores/farm";
 import { http } from "./api/client";
 import Icon from "./components/Icon.vue";
+import PageSkeleton from "./components/PageSkeleton.vue";
+import brandLogo from "./assets/brand/zhongjie-logo.png";
 const route = useRoute(),
   router = useRouter(),
   user = useUserStore(),
   farm = useFarmStore();
 const menuOpen = ref(false),
   logoutError = ref("");
+const initialLoading = computed(() => farm.loading && !farm.plots.length);
 const links = [
   { path: "/", label: "我的农田", icon: "grid" },
   { path: "/assistant", label: "农事助手", icon: "spark" },
@@ -55,10 +58,14 @@ async function logout() {
       @click="menuOpen = false"
     ></button>
     <aside class="sidebar" :class="{ open: menuOpen }">
-      <router-link to="/" class="brand"
-        ><span class="brand-symbol"><Icon name="leaf" :size="27" /></span
-        ><span>种界<small>ZHONGJIE</small></span></router-link
-      >
+      <router-link to="/" class="brand" aria-label="种界首页"
+        ><img
+          :src="brandLogo"
+          class="brand-logo"
+          alt="种界 ZHONGJIE"
+          width="160"
+          height="64"
+      /></router-link>
       <nav class="main-nav" aria-label="主要导航">
         <router-link
           v-for="link in links"
@@ -93,10 +100,11 @@ async function logout() {
         <router-link to="/fields" class="fields-shortcut">记农事 ↗</router-link>
       </header>
       <main id="main-content" class="main-content">
-        <div v-if="farm.loading" class="page-loading" role="status">
-          正在加载…
-        </div>
-        <div v-show="!farm.loading">
+        <PageSkeleton
+          v-if="initialLoading"
+          :kind="route.query.mode === 'planting' ? 'form' : String(route.name)"
+        />
+        <div v-show="!initialLoading">
           <router-view v-slot="{ Component }"
             ><KeepAlive
               ><component
@@ -111,7 +119,7 @@ async function logout() {
 </template>
 <style scoped>
 .main-nav {
-  margin-top: 60px;
+  margin-top: 4px;
 }
 .account-area {
   margin-top: auto;
@@ -123,13 +131,32 @@ async function logout() {
 .sidebar {
   display: flex;
   flex-direction: column;
+  padding: 24px 16px 16px;
+}
+.sidebar .brand {
+  margin: 0 8px 26px;
+}
+.brand-logo {
+  display: block;
+  width: 160px;
+  max-width: 100%;
+  height: auto;
+  filter: brightness(0) invert(1);
+}
+.main-nav > a {
+  min-height: 46px;
+  gap: 12px;
+  padding: 11px 14px;
+}
+.main-nav > a > svg {
+  flex-shrink: 0;
 }
 .main-content {
   padding-top: 20px;
 }
 @media (max-width: 700px) {
   .main-nav {
-    margin-top: 30px;
+    margin-top: 4px;
   }
   .main-content {
     padding: 12px;

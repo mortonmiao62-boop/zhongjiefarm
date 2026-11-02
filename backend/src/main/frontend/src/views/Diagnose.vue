@@ -7,6 +7,7 @@ import { useUserStore } from "../stores/user";
 import ImageUpload from "../components/ImageUpload.vue";
 import MessageBubble from "../components/MessageBubble.vue";
 import Icon from "../components/Icon.vue";
+import PageSkeleton from '../components/PageSkeleton.vue';
 import wheatExample from "../assets/diagnose/wheat-example.jpeg";
 const emit = defineEmits<{ (e: "login"): void }>();
 const user = useUserStore();
@@ -60,9 +61,10 @@ async function run() {
 }
 </script>
 <template>
-  <div class="diagnose-page page-enter">
+  <div class="diagnose-page studio-diagnose page-enter">
     <section class="page-heading">
-      <div>
+      <div class="studio-title">
+        <span class="studio-camera"><Icon name="camera" :size="24" /></span>
         <h1>拍照问诊</h1>
       </div>
     </section>
@@ -96,8 +98,8 @@ async function run() {
           </h2>
         </div>
         <div v-if="busy" class="diagnosis-empty" role="status">
-          <span class="loading-orbit"></span>
           <h3>正在分析…</h3>
+          <PageSkeleton kind="analysis"/>
         </div>
         <div v-else-if="result" class="diagnosis-result">
           <MessageBubble role="assistant" :content="result" />
@@ -107,6 +109,10 @@ async function run() {
         </div>
         <div v-else class="diagnosis-empty">
           <figure class="photo-example">
+            <span class="example-shot"
+              ><Icon name="camera" :size="14" /> 整株视角</span
+            >
+            <span class="example-viewfinder" aria-hidden="true"></span>
             <img
               :src="wheatExample"
               alt="小麦整株与根区拍摄示例，可看到叶片分布及土面"
@@ -130,7 +136,7 @@ async function run() {
         </div>
       </section>
     </div>
-    <div class="diagnose-note">
+    <div v-if="image || result" class="diagnose-note">
       <Icon name="book" :size="20" />
       <button class="text-link" @click="continueWithAgent">
         {{ image ? "结合田块问助手" : "问助手" }}
