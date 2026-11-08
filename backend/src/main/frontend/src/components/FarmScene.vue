@@ -11,7 +11,6 @@ import {
   onDeactivated,
 } from "vue";
 import { useFarmStore } from "../stores/farm";
-import { useUserStore } from "../stores/user";
 import Icon from "./Icon.vue";
 import PageSkeleton from "./PageSkeleton.vue";
 import { weatherSource } from "../utils/environment";
@@ -21,7 +20,6 @@ import type { FarmWorld, SceneField } from "./farmWorld";
 import type { PlantingPreview } from "../api/runs";
 import "./sunnyFarm.css";
 const farm = useFarmStore();
-const user = useUserStore();
 const props = defineProps<{
   recommendation?: PlantingPreview;
   taskPhase?: string;
@@ -44,9 +42,10 @@ const preview = ref(""),
   expanded = ref(false),
   motion = ref(!matchMedia("(prefers-reduced-motion: reduce)").matches);
 const previewKey = ref(-1);
-const detailsOpen = ref(innerWidth > 900),
+const detailsOpen = ref(false),
   detailsExpanded = ref(false);
 const detailPanel = ref<HTMLElement>();
+let warningTimer: ReturnType<typeof setInterval> | undefined;
 const layer = ref<"crop" | "environment" | "warning" | "planning">("crop");
 const layerOptions = [
   { key: "crop", label: "作物" },
@@ -124,37 +123,35 @@ function cropOrder(id: number) {
 }
 const planted = computed(() => {
   const rows = farm.plots
+    .filter((p) => !(p.plotId === 5 && p.plotCode === "LP-WF-005"))
     .filter((p) => p.plotStatus === 1 && !/黄瓜/.test(farm.cropName(p.cropId)))
     .sort((a, b) => cropOrder(a.cropId) - cropOrder(b.cropId));
-  if (!user.farmer?.showcase) return rows;
-  const grouped = new Map<number, (typeof rows)[number]>();
-  for (const row of rows) {
-    const key = cropOrder(row.cropId);
-    if (
-      !grouped.has(key) ||
-      row.plotId === props.focusKey ||
-      (props.focusKey == null && row.plotId === farm.selectedId)
-    )
-      grouped.set(key, row);
-  }
-  return [...grouped.values()];
+  return rows;
 });
+const idlePlots = computed(() => farm.plots.filter((p) => p.plotStatus !== 1));
 const emptyPlot = computed(() =>
   props.recommendation && props.recommendation.plotId == null
     ? undefined
-    : farm.plots.find((p) => p.plotStatus !== 1),
+    : idlePlots.value[page.value % Math.max(1, idlePlots.value.length)],
 );
-const pages = computed(() => Math.max(1, Math.ceil(planted.value.length / 3)));
+const pages = computed(() =>
+  Math.max(1, idlePlots.value.length, Math.ceil(planted.value.length / 3)),
+);
 const plots = computed(() => [
-  ...planted.value.slice(page.value * 3, page.value * 3 + 3),
+  ...planted.value.slice(
+    (page.value % Math.max(1, Math.ceil(planted.value.length / 3))) * 3,
+    (page.value % Math.max(1, Math.ceil(planted.value.length / 3))) * 3 + 3,
+  ),
   ...(emptyPlot.value ? [emptyPlot.value] : []),
 ]);
 const fields = computed<SceneField[]>(() => [
   ...plots.value.map((p) => ({
     key: p.plotId,
     name: p.plotCode,
-    crop: farm.cropName(p.cropId),
+    crop: farm.crops.find((crop) => crop.cropId === p.cropId)?.cropName || "",
     fallow: p.plotStatus !== 1,
+    environment: layer.value === "environment",
+    position: p.plotStatus !== 1 ? { x: -8.3, z: 4.1 } : undefined,
     warning: farm.pending.some((w) => w.plotId === p.plotId),
     task: p.plotId === farm.selectedId ? props.taskPhase : undefined,
     accent:
@@ -196,6 +193,7 @@ const fields = computed<SceneField[]>(() => [
           fallow: true,
           warning: false,
           virtual: true,
+          position: { x: -8.3, z: 4.1 },
           accent: layer.value === "planning" ? "#b5a0d2" : undefined,
           badge:
             layer.value === "planning" ? "示意空地 · 点击推荐作物" : undefined,
@@ -319,6 +317,10 @@ watch(
     vacant.value = false;
     const i = planted.value.findIndex((p) => p.plotId === id);
     if (i >= 0) page.value = Math.floor(i / 3);
+    else {
+      const idleIndex = idlePlots.value.findIndex((p) => p.plotId === id);
+      if (idleIndex >= 0) page.value = idleIndex;
+    }
     world.value?.select(id ?? -2);
   },
 );
@@ -351,13 +353,25 @@ onMounted(() => {
 });
 onActivated(() => {
   activated = true;
+  void farm.refreshWarnings();
+  clearInterval(warningTimer);
+  warningTimer = setInterval(() => {
+    if (!document.hidden) void farm.refreshWarnings();
+  }, 30000);
+  if (props.focusKey == null && !props.recommendation) {
+    detailsOpen.value = false;
+    layer.value = "crop";
+    world.value?.overview();
+  }
   world.value?.active(!flat.value);
 });
 onDeactivated(() => {
   activated = false;
+  clearInterval(warningTimer);
   world.value?.active(false);
 });
 onBeforeUnmount(() => {
+  clearInterval(warningTimer);
   loadObserver?.disconnect();
   disposed = true;
   ++initVersion;
@@ -567,11 +581,19 @@ onBeforeUnmount(() => {
               <p>
                 {{ farm.selected.plotArea }} 亩 <span>·</span>
                 {{ farm.selected.soilType || "土壤信息待补充" }} <span>·</span>
-                <em :class="{ attention: warningCount }">{{
-                  warningCount
-                    ? `${warningCount} 条待关注预警`
-                    : "暂无未处理预警"
-                }}</em>
+                <router-link
+                  :to="{
+                    path: '/data',
+                    query: { plot: farm.selectedId, warnings: '1' },
+                  }"
+                  class="text-link"
+                  :class="{ attention: warningCount }"
+                  >{{
+                    warningCount
+                      ? `${warningCount} 条待关注预警`
+                      : "暂无未处理预警"
+                  }}</router-link
+                >
               </p>
             </div>
             <button
@@ -649,17 +671,27 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="!flat" class="scene-footer">
       <div class="scene-map-note">布局与作物为示意 · 不代表实测长势</div>
-      <div class="scene-navigation">
-        <button aria-label="缩小农场" @click="world?.zoom(1.16)">−</button
-        ><button aria-label="放大农场" @click="world?.zoom(0.86)">＋</button
-        ><span></span><button @click="world?.overhead()">俯视</button
-        ><button
-          :disabled="!fields.some((f) => f.key === selectedKey)"
-          @click="world?.select(selectedKey, true)"
-        >
-          聚焦地块</button
-        ><button @click="world?.overview()">全景</button
-        ><button @click="world?.intro()">导览</button>
+      <div class="scene-navigation" role="group" aria-label="农田视角控制">
+        <div class="scene-zoom-controls" role="group" aria-label="缩放">
+          <button aria-label="缩小农场" @click="world?.zoom(1.16)">−</button
+          ><button aria-label="放大农场" @click="world?.zoom(0.86)">＋</button>
+        </div>
+        <div class="scene-view-controls">
+          <button @click="world?.overhead()">俯视</button
+          ><button
+            :disabled="!fields.some((f) => f.key === selectedKey)"
+            @click="world?.select(selectedKey, true)"
+          >
+            聚焦地块</button
+          ><button
+            @click="
+              layer = 'crop';
+              world?.overview();
+            "
+          >
+            全景</button
+          ><button @click="world?.intro()">导览</button>
+        </div>
       </div>
       <div class="scene-hover-info" aria-live="polite">
         {{

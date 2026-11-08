@@ -29,7 +29,7 @@ public interface LandPlotService {
      * @param pageSize 每页条数
      * @return 地块分页结果
      */
-    PageResult<LandPlot> fetchPage(String plotCode, Long farmerId, int pageNum, int pageSize);
+    PageResult<LandPlot> fetchPage(String plotCode, Long farmerId, int pageNum, int pageSize, boolean showcaseOnly);
 
     /**
      * 查询农户全部地块

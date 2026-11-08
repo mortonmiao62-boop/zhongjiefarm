@@ -93,7 +93,7 @@ function compressImage(file: File): Promise<string> {
     role="group"
     aria-label="上传作物照片，支持拖放和粘贴"
     :aria-busy="processing"
-    @keydown.enter.self="pick"
+    @keydown.enter.self.prevent="pick"
     @keydown.space.self.prevent="pick"
     @dragover.prevent="dragging = !disabled"
     @dragleave="dragging = false"
@@ -130,7 +130,7 @@ function compressImage(file: File): Promise<string> {
         :disabled="disabled || processing"
         @click="pick"
       >
-        {{ processing ? "正在读取…" : "选择一张照片" }}</button
+        {{ processing ? "正在读取…" : "选择照片" }}</button
       ><span class="small-label">JPG / PNG / WebP · 最大 10 MB</span></template
     >
     <p v-if="error" class="error" role="alert">{{ error }}</p>

@@ -26,10 +26,12 @@ class AdminScreenControllerTest {
         mvc.perform(get("/web/admin/screen").sessionAttr("webAdmin",new Object())).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.farmData.updatedAt").value(1));
         verify(service).snapshot("all","");
     }
-    @Test void administratorHomepageForwardsToBuiltDashboard() throws Exception {
+    @Test void administratorRoutesSeparateManagementAndDashboard() throws Exception {
         MockMvc mvc=MockMvcBuilders.standaloneSetup(new AdminPageController()).build();
-        mvc.perform(get("/admin/index")).andExpect(redirectedUrl("/admin/login"));
-        mvc.perform(get("/admin/index").sessionAttr("webAdmin",new Object())).andExpect(forwardedUrl("/ai/admin-screen.html"));
+        mvc.perform(get("/admin/index")).andExpect(redirectedUrl("/admin/plots"));
+        mvc.perform(get("/admin/plots")).andExpect(redirectedUrl("/admin/login"));
+        mvc.perform(get("/admin/overview")).andExpect(redirectedUrl("/admin/login"));
+        mvc.perform(get("/admin/overview").sessionAttr("webAdmin",new Object())).andExpect(redirectedUrl("/ai/admin-screen.html"));
     }
     @Test void fieldDetailsAndFollowupWritesRequireAdministratorAndUseSessionIdentity() throws Exception {
         AdminScreenController controller=new AdminScreenController();AdminFieldDetailService fields=mock(AdminFieldDetailService.class);AdminAlertService alerts=mock(AdminAlertService.class);

@@ -25,6 +25,15 @@ public class WebLandPlotController {
     /** 地块业务层 */
     @Resource
     private LandPlotService landPlotService;
+    @Resource private com.zhongjie.farm.service.PlaceSearchService places;
+    @org.springframework.beans.factory.annotation.Value("${ai.map.web-key:}") private String mapKey;
+    @org.springframework.beans.factory.annotation.Value("${ai.map.security-code:}") private String mapSecurityCode;
+    @AdminOnly @GetMapping("/locations")
+    public FarmResponse<java.util.List<java.util.Map<String,Object>>> locations(@RequestParam String q) {return FarmResponse.ok(places.search(q));}
+    @AdminOnly @GetMapping("/map-config")
+    public FarmResponse<java.util.Map<String,String>> mapConfig() {
+        java.util.Map<String,String> config=new java.util.LinkedHashMap<>();config.put("key",mapKey);config.put("securityCode",mapSecurityCode);return FarmResponse.ok(config);
+    }
 
     /**
      * 分页查询地块列表
@@ -40,8 +49,9 @@ public class WebLandPlotController {
     public FarmResponse<List<LandPlot>> page(@RequestParam(defaultValue = "1") int pageNum,
                                               @RequestParam(defaultValue = "10") int pageSize,
                                               @RequestParam(required = false) String plotCode,
-                                              @RequestParam(required = false) Long farmerId) {
-        PageResult<LandPlot> pr = landPlotService.fetchPage(plotCode, farmerId, pageNum, pageSize);
+                                              @RequestParam(required = false) Long farmerId,
+                                              @RequestParam(defaultValue = "false") boolean showcaseOnly) {
+        PageResult<LandPlot> pr = landPlotService.fetchPage(plotCode, farmerId, pageNum, pageSize, showcaseOnly);
         return FarmResponse.okPage(pr.getList(), pr.getTotal());
     }
 
@@ -80,8 +90,7 @@ public class WebLandPlotController {
     @AdminOnly
     @PostMapping("/add")
     public FarmResponse<Long> add(@RequestBody LandPlot plot) {
-        Long id = landPlotService.saveLandPlot(plot);
-        return FarmResponse.okMsg("地块录入成功", id);
+        throw com.zhongjie.farm.common.BizException.wrongParam("请由用户在农事记录中登记田块，后台不新增或分配田块");
     }
 
     /**
@@ -93,6 +102,13 @@ public class WebLandPlotController {
     @AdminOnly
     @PutMapping("/modify")
     public FarmResponse<Void> modify(@RequestBody LandPlot plot) {
+        if(plot==null||plot.getPlotId()==null)throw com.zhongjie.farm.common.BizException.wrongParam("缺少田块编号");
+        LandPlot old=landPlotService.fetchById(plot.getPlotId());
+        if(plot.getFarmerId()!=null&&!java.util.Objects.equals(old.getFarmerId(),plot.getFarmerId()) || plot.getCropId()!=null&&!java.util.Objects.equals(old.getCropId(),plot.getCropId()))
+            throw com.zhongjie.farm.common.BizException.wrongParam("田块归属和种植作物请由用户登记，管理员只能核对位置资料");
+        if((plot.getPlotLng()==null)!=(plot.getPlotLat()==null) || plot.getPlotLng()!=null&&(plot.getPlotLng().abs().compareTo(new java.math.BigDecimal("180"))>0||plot.getPlotLat().abs().compareTo(new java.math.BigDecimal("90"))>0))
+            throw com.zhongjie.farm.common.BizException.wrongParam("请填写有效的一组经纬度");
+        plot.setFarmerId(old.getFarmerId());plot.setCropId(old.getCropId());plot.setPlotStatus(old.getPlotStatus());plot.setPlotCode(old.getPlotCode());plot.setPlotArea(old.getPlotArea());
         landPlotService.modifyLandPlot(plot);
         return FarmResponse.okMsg("地块信息已更新");
     }

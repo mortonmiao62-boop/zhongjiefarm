@@ -26,7 +26,7 @@ class PlantingStartTest {
         GrowthRecordService growth=mock(GrowthRecordService.class);
         doAnswer(inv->{f.jdbc.update("INSERT INTO test_journal VALUES(?)",(String)inv.getArgument(2));return null;}).when(growth).addAt(any(),any(),any(),any(),any(),any(),any());set("growth",growth);
         conditions=mock(FieldConditions.class);set("fieldConditions",conditions);
-        run=new AgentRun();run.id=UUID.randomUUID().toString();run.farmerId=7L;run.plotId=1L;run.mode="planting";run.status="planting_saved";run.planting=new AgentRun.PlantingProposal();run.planting.selectedCropId=4L;run.plantingConditions=new AgentRun.PlantingConditions();run.plantingConditions.area=new BigDecimal("2.4");f.store.insert(run);
+        run=new AgentRun();run.createdAt=System.currentTimeMillis();run.id=UUID.randomUUID().toString();run.farmerId=7L;run.plotId=1L;run.mode="planting";run.status="planting_saved";run.planting=new AgentRun.PlantingProposal();run.planting.selectedCropId=4L;run.plantingConditions=new AgentRun.PlantingConditions();run.plantingConditions.area=new BigDecimal("2.4");run.contextFingerprint=AdviceContext.fingerprint(f.plots.fetchById(1L),Collections.emptyList());f.store.insert(run);
         input=new PlantingAdvisor.StartInput();input.revision=1;input.occurredAt=System.currentTimeMillis()-86400000;
     }
     void set(String key,Object value){ReflectionTestUtils.setField(advisor,key,value);}

@@ -44,8 +44,10 @@ public class PlantingAdvisor {
                 return r;
             }
             if(r.plotId==null)throw BizException.wrongParam("示意规划不能直接播种，请登记真实休耕地并重新规划");
+            if(now-r.createdAt>86400000L)throw new BizException(409,"规划已超过24小时，请按当前条件重新分析后确认实际播种");
             jdbc.queryForList("SELECT plot_id FROM land_plot WHERE plot_id=? FOR UPDATE",r.plotId);
             LandPlot plot=idlePlot(r.plotId,fid);
+            AdviceContext.requireCurrent(r,plot,growth.byPlot(r.plotId));
             if(r.plantingConditions==null || plot.getPlotArea()==null || r.plantingConditions.area.compareTo(plot.getPlotArea())!=0)
                 throw new BizException(409,"本次仅支持整块地确认播种，请按实际整块面积重新规划");
             if(!Objects.equals(plot.getCropId(),r.cropId))throw new BizException(409,"地块登记已变化，请重新规划");
@@ -71,8 +73,8 @@ public class PlantingAdvisor {
         required(c.previousCrop, "前茬", 100); required(c.goal, "种植目标", 200);
         if(c.area == null || c.area.compareTo(BigDecimal.ZERO) <= 0 || c.area.compareTo(new BigDecimal("1000000")) > 0 || c.area.scale() > 4)
             throw BizException.wrongParam("规划面积需大于 0 且不超过 100 万亩，最多四位小数");
-        if(target != null && target.getPlotArea() != null && c.area.compareTo(target.getPlotArea()) > 0)
-            throw BizException.wrongParam("规划面积不能超过该地块登记面积");
+        if(target != null && (target.getPlotArea() == null || c.area.compareTo(target.getPlotArea()) != 0))
+            throw BizException.wrongParam("当前仅支持整块田规划，请使用地块登记面积；部分种植请先登记独立田块");
     }
     private void required(String v, String field, int max) {
         if(v == null || v.trim().isEmpty() || v.length() > max) throw BizException.wrongParam("请填写" + field + "（最多" + max + "字；未知时如实填写）");
@@ -99,8 +101,9 @@ public class PlantingAdvisor {
             if(crop == null || !Objects.equals(crop.getCropName(),candidate.cropName)) throw new BizException(409,"作物目录已变化，请重新分析");
             if(r.plotId != null) {
                 LandPlot plot = idlePlot(r.plotId,fid);
+                AdviceContext.requireCurrent(r,plot,growth.byPlot(r.plotId));
                 if(!Objects.equals(plot.getCropId(),r.cropId)) throw new BizException(409,"地块登记已变化，请重新分析");
-                if(plot.getPlotArea()!=null && r.plantingConditions.area.compareTo(plot.getPlotArea())>0) throw new BizException(409,"地块面积已变化，请重新分析");
+                if(plot.getPlotArea()==null || r.plantingConditions.area.compareTo(plot.getPlotArea())!=0) throw new BizException(409,"当前仅支持整块田规划，请按登记面积重新分析");
             }
             String note = request.note == null ? "" : request.note.trim();
             if(note.length() > 400) throw BizException.wrongParam("规划备注最多 400 字");

@@ -23,14 +23,14 @@ import java.util.List;
 public class LandPlotServiceImpl implements LandPlotService {
 
     /** 地块数据访问层 */
+    @org.springframework.beans.factory.annotation.Value("${ai.showcase.phone:${SHOWCASE_PHONE:}}") private String showcasePhone;
     @Resource private LandPlotMapper landPlotMapper;
     /** 农户用户数据访问层 */
     @Resource private FarmerUserMapper farmerUserMapper;
     /** 作物类型数据访问层 */
     @Resource private CropTypeMapper cropTypeMapper;
+    @Resource private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    /** 农户名下地块数量上限 */
-    private static final int MAX = 5;
     /** 地块面积上限 */
     private static final BigDecimal AREA_CAP = new BigDecimal("10000");
 
@@ -68,9 +68,9 @@ public class LandPlotServiceImpl implements LandPlotService {
      * @return 地块分页结果
      */
     @Override
-    public PageResult<LandPlot> fetchPage(String code, Long fid, int page, int size) {
+    public PageResult<LandPlot> fetchPage(String code, Long fid, int page, int size, boolean showcaseOnly) {
         PageHelper.startPage(page, size);
-        PageInfo<LandPlot> pi = new PageInfo<>(landPlotMapper.selectPage(code, fid));
+        PageInfo<LandPlot> pi = new PageInfo<>(landPlotMapper.selectPage(code, fid, showcaseOnly, showcasePhone));
         return new PageResult<>(pi.getList(), pi.getTotal());
     }
 
@@ -90,8 +90,6 @@ public class LandPlotServiceImpl implements LandPlotService {
         if (plot.getFarmerId() != null && plot.getFarmerId() > 0) {
             FarmerUser f = farmerUserMapper.selectById(plot.getFarmerId());
             if (f == null) throw BizException.notFound("用户");
-            if (landPlotMapper.countByFarmerId(plot.getFarmerId()) >= MAX)
-                throw BizException.overLimit("该用户已绑定" + MAX + "块地");
         }
 
         // Names may repeat across accounts; one farmer still needs distinguishable labels.
@@ -101,7 +99,7 @@ public class LandPlotServiceImpl implements LandPlotService {
         if (plot.getCropId() != null && cropTypeMapper.selectById(plot.getCropId()) == null)
             throw BizException.notFound("作物");
 
-        if (plot.getPlotStatus() == null) plot.setPlotStatus(1);
+        if (plot.getPlotStatus() == null) plot.setPlotStatus(plot.getCropId() == null ? 0 : 1);
         landPlotMapper.insertOne(plot);
         if (plot.getFarmerId() != null && plot.getFarmerId() > 0)
             farmerUserMapper.updatePlotCount(plot.getFarmerId(), landPlotMapper.countByFarmerId(plot.getFarmerId()));
@@ -124,8 +122,6 @@ public class LandPlotServiceImpl implements LandPlotService {
         }
         if (plot.getFarmerId() != null && !plot.getFarmerId().equals(old.getFarmerId())) {
             if (farmerUserMapper.selectById(plot.getFarmerId()) == null) throw BizException.notFound("新农户");
-            if (landPlotMapper.countByFarmerId(plot.getFarmerId()) >= MAX)
-                throw BizException.overLimit("目标农户已满" + MAX + "块");
             farmerUserMapper.updatePlotCount(old.getFarmerId(), Math.max(0, landPlotMapper.countByFarmerId(old.getFarmerId()) - 1));
             farmerUserMapper.updatePlotCount(plot.getFarmerId(), landPlotMapper.countByFarmerId(plot.getFarmerId()) + 1);
         }
@@ -141,7 +137,32 @@ public class LandPlotServiceImpl implements LandPlotService {
     @Transactional
     public void removeLandPlot(Long plotId) {
         LandPlot p = fetchById(plotId);
+        // Delete linked database rows in dependency order; never leave inaccessible orphans.
+        if(hasTable("ai_agent_run")) {
+            java.util.List<java.util.Map<String,Object>> histories=jdbc.queryForList("SELECT id,payload,status FROM ai_agent_run");
+            java.util.List<String> ids=new java.util.ArrayList<>();
+            com.fasterxml.jackson.databind.ObjectMapper json=new com.fasterxml.jackson.databind.ObjectMapper();
+            for(java.util.Map<String,Object> history:histories) {
+                try {
+                    if(json.readTree(String.valueOf(history.get("payload"))).path("plotId").asLong(-1)!=plotId)continue;
+                    if(java.util.Arrays.asList("queued","running").contains(history.get("status")))throw new com.zhongjie.farm.common.BizException(409,"该田块仍在分析，请先停止分析再删除");
+                    ids.add(String.valueOf(history.get("id")));
+                } catch(java.io.IOException malformed) {throw new com.zhongjie.farm.common.BizException(409,"存在无法核对的历史分析，请先修复记录后再删除田块");}
+            }
+            for(String id:ids)jdbc.update("DELETE FROM ai_agent_run WHERE id=?",id);
+        }
+        if(hasTable("admin_warn_followup")&&hasTable("warn_record"))jdbc.update("DELETE FROM admin_warn_followup WHERE warn_id IN (SELECT warn_id FROM warn_record WHERE plot_id=?)",plotId);
+        if(hasTable("service_flow")&&hasTable("service_order"))jdbc.update("DELETE FROM service_flow WHERE order_id IN (SELECT order_id FROM service_order WHERE plot_id=?)",plotId);
+        for(String table:java.util.Arrays.asList("adopt_request","plant_plan","service_order","growth_record","warn_record","sim_weather"))
+            if(hasTable(table))jdbc.update("DELETE FROM "+table+" WHERE plot_id=?",plotId);
         landPlotMapper.deleteById(plotId);
-        farmerUserMapper.updatePlotCount(p.getFarmerId(), Math.max(0, landPlotMapper.countByFarmerId(p.getFarmerId())));
+        if(p.getFarmerId()!=null&&p.getFarmerId()>0)farmerUserMapper.updatePlotCount(p.getFarmerId(), Math.max(0, landPlotMapper.countByFarmerId(p.getFarmerId())));
+    }
+    private boolean hasTable(String table) {
+        return Boolean.TRUE.equals(jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>)connection->{
+            for(String name:java.util.Arrays.asList(table,table.toUpperCase(java.util.Locale.ROOT)))
+                try(java.sql.ResultSet rows=connection.getMetaData().getTables(connection.getCatalog(),null,name,new String[]{"TABLE"})){if(rows.next())return true;}
+            return false;
+        }));
     }
 }

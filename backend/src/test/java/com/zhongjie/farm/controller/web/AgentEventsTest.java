@@ -41,4 +41,11 @@ class AgentEventsTest {
             .andExpect(header().string("X-Content-Type-Options","nosniff")).andExpect(content().bytes(jpeg));
         verify(agent).photo("task","photo",7L);
     }
+    @Test void deleteRouteUsesFarmerSessionAndReturnsRemovedIds() throws Exception {
+        String id="a1234567-1234-1234-1234-123456789012";
+        when(agent.deleteHistory(id,7L)).thenReturn(java.util.Collections.singletonList(id));
+        MockMvc mvc=MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(delete("/web/ai/runs/"+id).session(session())).andExpect(status().isOk()).andExpect(jsonPath("$.farmData[0]").value(id));
+        verify(agent).deleteHistory(id,7L);
+    }
 }

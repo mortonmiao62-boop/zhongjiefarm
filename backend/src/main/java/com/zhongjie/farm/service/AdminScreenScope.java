@@ -25,7 +25,7 @@ final class AdminScreenScope {
             clause+=" AND p.plot_code LIKE ? ESCAPE '!'";
             parameters.add("%"+this.query.replace("!","!!").replace("%","!%").replace("_","!_")+"%");
         }
-        sql=clause;
+        sql=clause+" AND p.farmer_id IN (SELECT farmer_id FROM farmer_user) AND p.plot_id NOT IN (SELECT hidden.plot_id FROM land_plot hidden WHERE hidden.plot_id=5 AND hidden.plot_code='LP-WF-005')";
     }
 
     Object[] args(Object... leading) {

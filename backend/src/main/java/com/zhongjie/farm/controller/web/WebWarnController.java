@@ -26,6 +26,7 @@ public class WebWarnController {
     @Resource private WarnRecordService warnRecordService;
     /** 预警记录数据访问层 */
     @Resource private WarnRecordMapper warnRecordMapper;
+    @Resource private com.zhongjie.farm.service.AdminAlertService followUps;
 
     /**
      * 分页查询预警记录
@@ -69,9 +70,12 @@ public class WebWarnController {
      */
     @AdminOnly
     @PutMapping("/deal/{warnId}")
-    public FarmResponse<Void> deal(@PathVariable Long warnId, @RequestBody Map<String,String> body) {
-        String r = body != null ? body.getOrDefault("remark", "") : "";
-        warnRecordMapper.updateDealFlag(warnId, 1, new Date(), r);
-        return FarmResponse.okMsg("已处理");
+    public FarmResponse<Void> deal(@PathVariable Long warnId, @RequestBody Map<String,String> body, javax.servlet.http.HttpSession session) {
+        com.zhongjie.farm.service.AdminAlertService.Update input=new com.zhongjie.farm.service.AdminAlertService.Update();
+        input.state=body==null?"contacted":body.getOrDefault("state","contacted");
+        input.note=body==null?"":body.getOrDefault("remark","");
+        try {input.expectedVersion=Long.valueOf(body.get("version"));} catch(Exception invalid) {throw com.zhongjie.farm.common.BizException.wrongParam("请刷新跟进记录后再提交");}
+        followUps.update(warnId,input,(com.zhongjie.farm.entity.AdminInfo)session.getAttribute("webAdmin"));
+        return FarmResponse.okMsg("跟进状态已更新，不代表田间风险解除");
     }
 }

@@ -155,7 +155,7 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:5199/ai/";
     await page.goto(base + "#/data");
     await page.locator(".data-metrics article").first().waitFor();
     await page.locator('.brand-logo').evaluate(img=>img.decode());
-    check('Sidebar loads the real brand logo',await page.locator('.brand-logo').evaluate(img=>img.naturalWidth>0&&getComputedStyle(img).filter.includes('invert(1)')));
+    check('Sidebar loads the real brand logo',await page.locator('.brand-logo').evaluate(img=>img.naturalWidth>0&&getComputedStyle(img).filter.includes('#dark-brand')));
     check(
       "Four data metrics are rendered",
       (await page.locator(".data-metrics article").count()) === 4,
@@ -301,16 +301,8 @@ const base = process.env.PREVIEW_URL || "http://127.0.0.1:5199/ai/";
       ),
     );
     await page.goto(base);
-    await page.locator(".due-reminder").waitFor();
-    check(
-      "Home exposes due in-site reviews with their original task",
-      (await page.locator(".due-reminder").innerText()).includes(
-        "站内复查已到期",
-      ) &&
-        (await page.locator(".due-reminder").getAttribute("href")).includes(
-          "c1234567",
-        ),
-    );
+    await page.locator(".three-stage").waitFor();
+    check("Farm overview leaves review reminders to the assistant", (await page.locator(".due-reminder").count()) === 0);
     check("No runtime errors", errors.length === 0);
   } finally {
     await browser.close();

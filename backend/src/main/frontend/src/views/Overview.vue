@@ -3,9 +3,6 @@ import {
   computed,
   ref,
   watch,
-  onActivated,
-  onDeactivated,
-  onBeforeUnmount,
 } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useFarmStore } from "../stores/farm";
@@ -23,44 +20,6 @@ const farm = useFarmStore(),
   router = useRouter(),
   route = useRoute(),
   user = useUserStore();
-const due = ref<Awaited<ReturnType<typeof runs.dueReminders>>>([]),
-  reminderError = ref(false);
-let reminderVersion = 0,
-  reminderTimer: ReturnType<typeof setInterval> | undefined;
-async function loadReminders() {
-  const v = ++reminderVersion;
-  if (route.path !== "/" || !user.farmer) return;
-  try {
-    const rows = await runs.dueReminders();
-    if (v === reminderVersion) {
-      due.value = rows || [];
-      reminderError.value = false;
-    }
-  } catch {
-    if (v === reminderVersion) reminderError.value = true;
-  }
-}
-watch(
-  [() => route.path, () => user.farmer?.farmerId],
-  () => {
-    due.value = [];
-    reminderError.value = false;
-    reminderVersion++;
-    void loadReminders();
-  },
-  { immediate: true },
-);
-onActivated(() => {
-  clearInterval(reminderTimer);
-  reminderTimer = setInterval(() => {
-    if (!document.hidden) void loadReminders();
-  }, 60000);
-});
-onDeactivated(() => clearInterval(reminderTimer));
-onBeforeUnmount(() => {
-  reminderVersion++;
-  clearInterval(reminderTimer);
-});
 watch(
   [() => route.path, () => farm.loading, () => farm.plots.length],
   () => {
@@ -179,18 +138,6 @@ function recommend(virtual: boolean) {
 </script>
 <template>
   <div class="overview scene-home page-enter">
-    <router-link
-      v-if="due.length"
-      class="due-reminder"
-      :to="{
-        path: '/assistant',
-        query: { run: due[0].id, plot: String(due[0].plotId) },
-      }"
-      >{{ due.length }} 项站内复查已到期 · {{ due[0].plotCode }} ↗</router-link
-    >
-    <button v-else-if="reminderError" class="text-link" @click="loadReminders">
-      复查提醒暂不可用 · 重试
-    </button>
     <div v-if="farm.error" class="error-banner" role="alert">
       {{ farm.error }} <button @click="farm.load">重试</button>
     </div>
@@ -218,16 +165,6 @@ function recommend(virtual: boolean) {
   </div>
 </template>
 <style>
-.due-reminder {
-  display: block;
-  margin: 0 0 12px;
-  padding: 12px 16px;
-  border-left: 3px solid #b69b61;
-  background: #f6efdc;
-  border-radius: 8px;
-  color: #6a592f;
-  font-size: 13px;
-}
 .scene-home .scene-intro,
 .scene-home .selection-eyebrow {
   display: none;

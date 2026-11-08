@@ -36,17 +36,38 @@ public class WeatherSimTask {
                 try {
                     String location=location(plot);
                     RealWeatherService.FetchResult result=location.isEmpty()?new RealWeatherService.FetchResult(null,"未填写地块坐标或田块地区"):cache.computeIfAbsent(location,realWeather::fetch);
-                    SimWeather row=collect(plot.getPlotId(),result,simulationEnabled);
-                    SimWeather latest=simWeatherMapper.selectLatestByPlot(plot.getPlotId());
-                    if(sameObservation(latest,row))continue;
-                    simWeatherMapper.insertOne(row);
-                    CropType crop=plot.getCropId()==null?null:cropTypeMapper.selectById(plot.getCropId());
-                    List<WarnRecord> warnings=checkWarn(row,crop);
-                    for(WarnRecord warning:warnings)warnRecordMapper.insertOne(warning);
-                    if(!warnings.isEmpty())simWeatherMapper.updateWarnLevel(row.getWeatherId(),warnings.stream().mapToInt(WarnRecord::getWarnGrade).max().orElse(0));
+                    persist(plot,result,simulationEnabled);
                 }catch(Exception failure){LOG.warn("地块{}天气更新未完成（{}），保留已有历史",plot.getPlotId(),failure.getClass().getSimpleName());}
             }
         }catch(Exception failure){LOG.warn("环境更新暂未完成（{}），未清空历史",failure.getClass().getSimpleName());}
+    }
+    public synchronized void refreshPlot(LandPlot plot) throws Exception {
+        schema.ensure();
+        String region = location(plot);
+        SimWeather latest = simWeatherMapper.selectLatestByPlot(plot.getPlotId());
+        if (latest != null && latest.getSourceInfo() != null) {
+            com.fasterxml.jackson.databind.JsonNode source = json.readTree(latest.getSourceInfo());
+            if (region.equals(source.path("requestedLocation").asText())
+                && System.currentTimeMillis() - source.path("fetchedAt").asLong() < 300000) return;
+        }
+        RealWeatherService.FetchResult result = region.isEmpty()
+            ? new RealWeatherService.FetchResult(null, "请在田块资料中填写地区")
+            : realWeather.fetch(region);
+        persist(plot, result, false);
+    }
+
+    private void persist(LandPlot plot, RealWeatherService.FetchResult result, boolean demo) throws Exception {
+        SimWeather row=collect(plot.getPlotId(),result,demo);
+        SimWeather latest=simWeatherMapper.selectLatestByPlot(plot.getPlotId());
+        if(sameObservation(latest,row))return;
+        com.fasterxml.jackson.databind.node.ObjectNode source = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(row.getSourceInfo());
+        source.put("requestedLocation", location(plot));
+        row.setSourceInfo(json.writeValueAsString(source));
+        simWeatherMapper.insertOne(row);
+        CropType crop=plot.getCropId()==null?null:cropTypeMapper.selectById(plot.getCropId());
+        List<WarnRecord> warnings=checkWarn(row,crop);
+        for(WarnRecord warning:warnings)warnRecordMapper.insertOne(warning);
+        if(!warnings.isEmpty())simWeatherMapper.updateWarnLevel(row.getWeatherId(),warnings.stream().mapToInt(WarnRecord::getWarnGrade).max().orElse(0));
     }
     private String location(LandPlot plot) {
         if(plot.getPlotLat()!=null&&plot.getPlotLng()!=null)return plot.getPlotLat().toPlainString()+":"+plot.getPlotLng().toPlainString();

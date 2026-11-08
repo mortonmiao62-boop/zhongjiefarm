@@ -10,6 +10,8 @@ public class AgentRun {
     public String status = "queued";
     public long createdAt, updatedAt;
     public boolean hasImage, degraded;
+    public String contextFingerprint, contextNotice;
+    public boolean contextChanged;
     public int modelCalls, toolCalls;
     public long inputTokens, outputTokens;
     public boolean usageAvailable;

@@ -43,11 +43,12 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
     @Transactional
     public Long submit(Long farmerId, Long plotId, String serviceType, String remark) {
         if (farmerId == null || plotId == null) throw BizException.wrongParam("参数不全");
-        if (serviceType == null || serviceType.isEmpty()) throw BizException.wrongParam("请选择服务类型");
+        if (!"人工协助".equals(serviceType) && !"田间巡查".equals(serviceType)) throw BizException.wrongParam("当前仅支持站内人工协助");
+        serviceType="人工协助";
         LandPlot plot = landPlotMapper.selectById(plotId);
         if (plot == null) throw BizException.notFound("地块");
         if (plot.getFarmerId() == null || !plot.getFarmerId().equals(farmerId))
-            throw BizException.wrongParam("只能对自己认养的地块下单");
+            throw BizException.wrongParam("只能为自己的田块请求协助");
         ServiceOrder o = new ServiceOrder();
         o.setFarmerId(farmerId);
         o.setPlotId(plotId);
@@ -94,7 +95,10 @@ public class ServiceOrderServiceImpl implements ServiceOrderService {
         if (status == null || status < 0 || status > 3) throw BizException.wrongParam("无效状态");
         ServiceOrder o = serviceOrderMapper.selectById(orderId);
         if (o == null) throw BizException.notFound("工单");
-        serviceOrderMapper.updateStatus(orderId, status, remark, new Date());
+        if(status.equals(o.getOrderStatus()))return;
+        if(o.getOrderStatus()==null || o.getOrderStatus()>=2 || status==0 || (o.getOrderStatus()==0 && status==2))throw BizException.wrongParam("请先开始跟进；结束或取消的协助不能倒退状态");
+        if(remark==null||remark.trim().isEmpty()||remark.length()>500)throw BizException.wrongParam("请填写1至500字的实际跟进回复");
+        serviceOrderMapper.updateStatus(orderId, status, remark.trim(), new Date());
         // 采摘工单完成时，自动生成一条采摘溯源记录
         if (status == 2 && "采摘".equals(o.getServiceType())) {
             GrowthRecord g = new GrowthRecord();

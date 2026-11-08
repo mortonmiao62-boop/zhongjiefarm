@@ -42,6 +42,8 @@ export interface CarePlan {
   evidenceIds: string[];
 }
 export interface AgentRun {
+  contextChanged?: boolean;
+  contextNotice?: string;
   actionRecords?: ActionRecord[];
   reviewReminderAt?: number;
   photosComparable?: boolean;
@@ -235,6 +237,7 @@ export const runs = {
   remind: (id: string, dueAt: number) =>
     http.post<AgentRun>(`${base}/${id}/reminder`, { dueAt }),
   list: () => http.get<AgentRun[]>(base),
+  remove: (id: string) => http.delete<string[]>(`${base}/${id}`),
   confirm: (id: string, revision: number, remark: string) =>
     http.post<AgentRun>(`${base}/${id}/confirm`, { revision, remark }),
   saveCare: (id: string, revision: number, remark: string) =>

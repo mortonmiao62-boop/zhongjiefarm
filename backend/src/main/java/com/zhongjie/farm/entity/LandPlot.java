@@ -22,6 +22,8 @@ public class LandPlot {
     private Long farmerId;
     /** 作物ID */
     private Long cropId;
+    private String farmerName;
+    private String cropName;
     /** 经度 */
     private BigDecimal plotLng;
     /** 纬度 */

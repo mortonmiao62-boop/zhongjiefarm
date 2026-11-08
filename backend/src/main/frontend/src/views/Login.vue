@@ -130,6 +130,7 @@ onBeforeUnmount(() => {
           }}</router-link
         >
       </p>
+      <a v-if="!registering" href="/admin/login" class="admin-entry">管理员入口 ↗</a>
     </section>
   </main>
 </template>
@@ -305,4 +306,5 @@ onBeforeUnmount(() => {
     margin-top: 38px;
   }
 }
+.admin-entry { align-self: flex-start; margin-top: 12px; font-size: 12px; color: #52685c; }
 </style>

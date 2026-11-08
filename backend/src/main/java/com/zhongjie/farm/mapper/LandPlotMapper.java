@@ -35,7 +35,7 @@ public interface LandPlotMapper {
      * @return 地块列表
      */
     List<LandPlot> selectPage(@Param("plotCode") String plotCode,
-                              @Param("farmerId") Long farmerId);
+                              @Param("farmerId") Long farmerId, @Param("showcaseOnly") boolean showcaseOnly, @Param("showcasePhone") String showcasePhone);
     /**
      * 查询指定农户名下的地块列表
      *

@@ -28,8 +28,10 @@ const dialog = ref<HTMLDialogElement>(),
   error = ref("");
 const labels: Record<string, string> = {
   waiting: "待核实",
-  contacted: "已联系",
-  processed: "已处理",
+  contacted: "已跟进",
+  review: "待复查",
+  resolved: "天气提醒已解除",
+  processed: "已跟进（历史）",
 };
 let disposed = false,
   controller: AbortController | undefined;
@@ -50,7 +52,7 @@ async function load() {
     );
     if (disposed) return;
     history.value = result;
-    if (result.state === "processed") state.value = "processed";
+    state.value = result.state === "waiting" ? "contacted" : result.state;
   } catch (e) {
     if (!disposed)
       error.value = e instanceof Error ? e.message : "跟进记录读取失败";
@@ -135,10 +137,11 @@ onBeforeUnmount(() => {
           :disabled="!history || loading || saving"
           aria-label="跟进状态"
         >
-          <option value="contacted" :disabled="history?.state === 'processed'">
-            已联系
+          <option value="contacted" :disabled="history?.state === 'resolved'">
+            已跟进
           </option>
-          <option value="processed">已处理</option>
+          <option value="review">待复查</option>
+          <option value="resolved">天气提醒解除</option>
         </select></label
       >
       <label
@@ -153,10 +156,17 @@ onBeforeUnmount(() => {
         ></textarea>
       </label>
       <div class="followup-submit">
-        <small>已处理仅表示跟进完成，不代表田间风险解除。</small
+        <small
+          >跟进不代表风险解除；天气提醒解除需更新的有效观测，仍不代表排除田间病害。</small
         ><button
           type="submit"
-          :disabled="!history || loading || saving || !note.trim()"
+          :disabled="
+            !history ||
+            loading ||
+            saving ||
+            !note.trim() ||
+            history.state === 'resolved'
+          "
         >
           {{ saving ? "保存中…" : "保存跟进" }}
         </button>

@@ -21,6 +21,7 @@ const paths: Record<string, string> = {
   clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2",
   upload: "M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5",
   plus: "M12 4v16M4 12h16",
+  trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
   book: "M12 5C8 2 4 3 2 4v15c4-2 7-1 10 1m0-15c4-3 8-2 10-1v15c-4-2-7-1-10 1V5Z",
   user: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 8 0 0 1 16 0v2",
   reset: "M3 10a9 9 0 1 1 2 9M3 4v6h6",

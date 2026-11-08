@@ -47,9 +47,17 @@ class PlantingAdvisorTest {
         ReflectionTestUtils.setField(advisor,"plots",f.plots);ReflectionTestUtils.setField(advisor,"model",f.model);
         TomatoKnowledge knowledge=new TomatoKnowledge();knowledge.load();ReflectionTestUtils.setField(advisor,"knowledge",knowledge);
         ReflectionTestUtils.setField(f.agent,"plantingAdvisor",advisor);
-        f.plots.fetchById(1L).setPlotStatus(0);
+        f.plots.fetchById(1L).setPlotStatus(0);f.plots.fetchById(1L).setPlotArea(new BigDecimal("2.4"));
+        ReflectionTestUtils.setField(advisor,"growth",ReflectionTestUtils.getField(f.agent,"growth"));
     }
     @AfterEach void cleanup(){f.cleanup();}
+    @Test void realPlotRejectsPartialAreaBeforeModelIsCalled() {
+        TomatoAgentService.Request request=request();request.plotId=1L;request.plantingConditions.area=BigDecimal.ONE;
+        assertThrows(BizException.class,()->advisor.validate(1L,7L,request.plantingConditions));
+        verifyNoInteractions(f.model);
+        request.plantingConditions.area=new BigDecimal("2.4");
+        assertDoesNotThrow(()->advisor.validate(1L,7L,request.plantingConditions));
+    }
     TomatoAgentService.Request request(){
         TomatoAgentService.Request r=new TomatoAgentService.Request();r.mode="planting";r.question="比较番茄与小麦，说明适用条件";
         AgentRun.PlantingConditions c=new AgentRun.PlantingConditions();c.region="山东寿光";c.season="2027年春季，露地";c.soil="壤土，排水良好";c.irrigation="有稳定水源";c.previousCrop="小麦";c.goal="家庭采摘，低维护";c.area=new BigDecimal("2.4");r.plantingConditions=c;return r;

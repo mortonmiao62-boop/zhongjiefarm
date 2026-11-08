@@ -27,6 +27,11 @@ public class AgentRunStore {
     }
     public void insert(AgentRun run) {
         init();
+        if(run.previousRunId!=null) {
+            transactions.execute(tx -> {read(run.previousRunId,run.farmerId,true);insertRow(run);return null;});
+        } else insertRow(run);
+    }
+    private void insertRow(AgentRun run) {
         jdbc.update("INSERT INTO ai_agent_run(id,farmer_id,status,created_at,updated_at,payload) VALUES(?,?,?,?,?,?)", run.id, run.farmerId, run.status, run.createdAt, run.updatedAt, encode(run));
     }
     public void insertReview(AgentRun run,String previousId) {
@@ -51,6 +56,21 @@ public class AgentRunStore {
         List<AgentRun> rows=jdbc.query("SELECT payload FROM ai_agent_run WHERE id=? AND farmer_id=?",(rs,n)->decode(rs.getString(1)),id,farmerId);return rows.isEmpty()?null:rows.get(0);
     }
     public List<AgentRun> recent(Long farmerId) {return recent(farmerId,20);}
+    public List<String> deleteBranch(String id, Long farmerId) {
+        init();
+        if(id==null || !id.matches("[a-f0-9-]{36}"))throw BizException.wrongParam("无效任务编号");
+        return transactions.execute(tx -> {
+            List<AgentRun> owned=jdbc.query("SELECT payload FROM ai_agent_run WHERE farmer_id=? FOR UPDATE",(rs,n)->decode(rs.getString(1)),farmerId);
+            if(owned.stream().noneMatch(r->id.equals(r.id)))throw BizException.notFound("任务");
+            Set<String> removed=new HashSet<>();removed.add(id);
+            boolean changed;
+            do {changed=false;for(AgentRun r:owned)if(removed.contains(r.previousRunId)&&removed.add(r.id))changed=true;} while(changed);
+            if(owned.stream().anyMatch(r->removed.contains(r.id)&&("queued".equals(r.status)||"running".equals(r.status))))
+                throw new BizException(409,"这条对话或后续追问仍在分析，请停止分析后再删除");
+            for(String runId:removed)jdbc.update("DELETE FROM ai_agent_run WHERE id=? AND farmer_id=?",runId,farmerId);
+            return new ArrayList<>(removed);
+        });
+    }
     public List<AgentRun> reminderCandidates(Long farmerId) {
         init();
         return jdbc.query("SELECT payload FROM ai_agent_run WHERE farmer_id=? AND payload LIKE ? AND payload NOT LIKE ?",

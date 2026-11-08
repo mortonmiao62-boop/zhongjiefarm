@@ -1,8 +1,9 @@
 <div class="admin-card">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <span class="fw-bold" style="color:#16a34a"><i class="bi bi-clipboard-check me-1"></i>农事工单管理</span>
+        <span class="fw-bold" style="color:#16a34a"><i class="bi bi-clipboard-check me-1"></i>人工协助管理</span>
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <input class="form-control form-control-sm" style="width:220px" id="oKw" placeholder="🔍 搜索地块/作物/农户/类型" onkeyup="search()">
+            <button type="button" class="btn-ad-ghost btn-sm" onclick="load()">刷新工单</button>
             <div class="btn-group">
                 <button class="btn-ad btn-sm" data-s="all" onclick="filter('all',this)">全部</button>
                 <button class="btn-ad-ghost btn-sm" data-s="0" onclick="filter(0,this)">待处理</button>
@@ -12,9 +13,11 @@
             </div>
         </div>
     </div>
+    <p class="text-muted small">农户从助手或农事记录提交协助请求，在此回复实际进度。站内协助不承诺上门或响应时限，历史服务记录保留。</p>
+    <p id="orderStatusMessage" class="small" role="status"></p>
     <div class="table-responsive">
         <table class="table ad-table align-middle">
-            <thead><tr><th>工单ID</th><th>地块</th><th>作物</th><th>类型</th><th>农户ID</th><th>备注</th><th>状态</th><th>下单时间</th><th style="width:260px">操作</th></tr></thead>
+            <thead><tr><th>工单ID</th><th>地块</th><th>作物</th><th>类型</th><th>农户ID</th><th>备注</th><th>状态</th><th>提交时间</th><th style="width:260px">操作</th></tr></thead>
             <tbody id="tb"></tbody>
         </table>
     </div>
@@ -48,14 +51,25 @@
 var ALL=[];
 var curFilter='all';
 var page=1,SIZE=10;
+var orderRequest=0,updating=false;
+function orderMessage(message){document.getElementById('orderStatusMessage').textContent=message;}
+function escapeOrder(value){
+    return String(value == null ? '—' : value).replace(/[&<>"']/g, ch => ({
+        '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    })[ch]);
+}
 var txt={0:'待处理',1:'处理中',2:'已完成',3:'已取消'};
 var cls={0:'fj-badge-amber',1:'fj-badge-amber',2:'fj-badge-green',3:'fj-badge-gray'};
 var curFlowOrder=null,curFlowImg='',curFlowVideo='';
 function load(){
-    fetch('/web/order/page').then(r=>r.json()).then(d=>{
-        if(d.code!==200)return;
+    var request=++orderRequest;
+    return fetch('/web/order/page',{cache:'no-store'}).then(r=>r.json()).then(d=>{
+        if(request!==orderRequest)return;
+        if(d.code!==200)throw new Error(d.msg||'读取工单失败');
         ALL=d.farmData||[];
         render();
+    }).catch(error=>{
+        if(request===orderRequest)orderMessage(error.message||'读取工单失败，请刷新重试');
     });
 }
 function render(){
@@ -76,7 +90,7 @@ function render(){
         var ops='<button class="btn-ad-ghost btn-sm me-1" onclick="openFlow('+o.orderId+')">流程</button>';
         if(st===0)ops+='<button class="btn-ad btn-sm me-1" onclick="proc('+o.orderId+',1)">开始处理</button><button class="btn-ad-ghost btn-sm text-danger" onclick="proc('+o.orderId+',3)">取消</button>';
         else if(st===1)ops+='<button class="btn-ad btn-sm" onclick="finish('+o.orderId+')">完成</button>';
-        rows+='<tr><td class="fw-semibold">'+o.orderId+'</td><td>'+o.plotCode+'</td><td>'+(o.cropName||'-')+'</td><td>'+o.serviceType+'</td><td>'+o.farmerId+'</td><td class="small">'+(o.remark||'-')+'</td><td><span class="fj-badge '+cls[st]+'">'+txt[st]+'</span></td><td>'+(o.createTime?o.createTime.substring(0,16):'-')+'</td><td>'+ops+'</td></tr>';
+        rows+='<tr><td class="fw-semibold">'+o.orderId+'</td><td>'+escapeOrder(o.plotCode)+'</td><td>'+escapeOrder(o.cropName)+'</td><td>'+escapeOrder(o.serviceType)+'</td><td>'+o.farmerId+'</td><td class="small">'+escapeOrder(o.remark)+(o.dealRemark?'<br>处理备注：'+escapeOrder(o.dealRemark):'')+'</td><td><span class="fj-badge '+cls[st]+'">'+txt[st]+'</span></td><td>'+(FARM.formatDate(o.createTime))+'</td><td>'+ops+'</td></tr>';
     });
     document.getElementById('tb').innerHTML=rows||'<tr><td colspan=9 class="text-center text-muted py-4">暂无工单</td></tr>';
     renderPager(total,pages);
@@ -94,13 +108,28 @@ function filter(s,el){
     el.className='btn-ad btn-sm';
     render();
 }
-function proc(id,status){
-    fetch('/web/order/process/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status})}).then(r=>r.json()).then(d=>{if(d.code===200)load();else alert(d.msg)});
+async function proc(id,status,remark){
+    if(updating)return;
+    if(remark==null){remark=prompt(status===3?'填写取消原因（必填）：':'填写实际跟进回复（必填）：','');if(remark===null)return;}
+    if(!remark.trim()){orderMessage('请填写实际回复');return;}
+    updating=true;
+    orderMessage('正在更新工单…');
+    try{
+        var response=await fetch('/web/order/process/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:status,remark:remark})});
+        var result=await response.json();
+        if(!response.ok||result.code!==200)throw new Error(result.msg||'工单更新失败');
+        orderMessage('工单状态已更新');
+        await load();
+    }catch(error){
+        orderMessage(error.message||'工单更新失败，请重试');
+    }finally{updating=false;}
 }
 function finish(id){
-    var rm=prompt('处理结果备注（可选，采摘工单完成后会自动生成溯源记录）：');
+    var rm=prompt('填写实际协助结果（必填，不代表作物已恢复）：');
     if(rm===null)return;
-    fetch('/web/order/process/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:2,remark:rm})}).then(r=>r.json()).then(d=>{if(d.code===200)load();else alert(d.msg)});
+    if(!rm.trim()){orderMessage('请填写实际回复');return;}
+    if(rm.length>200){orderMessage('处理备注最多 200 字');return;}
+    void proc(id,2,rm);
 }
 function openFlow(id){
     curFlowOrder=id;curFlowImg='';curFlowVideo='';

@@ -22,6 +22,8 @@ import AgentRunCard from "../components/AgentRunCard.vue";
 import ImageUpload from "../components/ImageUpload.vue";
 import Icon from "../components/Icon.vue";
 import PlantingWorkspace from "../components/PlantingWorkspace.vue";
+import PhotoQuestionGuide from "../components/PhotoQuestionGuide.vue";
+import { formatDate } from "../utils/date";
 function openFields(tab: "profile" | "record") {
   if (!user.farmer) {
     emit("login");
@@ -53,6 +55,44 @@ const busy = ref(false),
   showUpload = ref(false),
   cancelRequested = ref(false);
 const recoveryNotice = ref("");
+const deleteDialog = ref<HTMLDialogElement>();
+const deletingRun = ref<AgentRun | null>(null);
+const deleting = ref(false);
+const deleteError = ref("");
+function askDelete(run: AgentRun) {
+  deletingRun.value = run;
+  deleteError.value = "";
+  deleteDialog.value?.showModal();
+}
+async function deleteHistory() {
+  if (!deletingRun.value || deleting.value) return;
+  const owner = user.farmer?.farmerId;
+  deleting.value = true;
+  deleteError.value = "";
+  try {
+    const removed = await runs.remove(deletingRun.value.id);
+    if (owner !== user.farmer?.farmerId) return;
+    history.value = history.value.filter((r) => !removed.includes(r.id));
+    if (current.value && removed.includes(current.value.id)) reset();
+    deleteDialog.value?.close();
+    await loadHistory();
+  } catch (e) {
+    deleteError.value = (e as Error).message;
+  } finally {
+    deleting.value = false;
+  }
+}
+function openPhoto() {
+  showUpload.value = true;
+}
+function usePhotoExample() {
+  const crop =
+    farm.selected?.plotStatus === 1
+      ? farm.cropName(farm.selected.cropId)
+      : "小麦";
+  input.value = `${crop}下部叶片发黄，持续3天，前天浇过水。请结合照片告诉我先检查什么，还需要补拍哪里？`;
+  openPhoto();
+}
 const reminderNow = ref(Date.now());
 let reminderTicker: ReturnType<typeof setInterval> | undefined;
 onActivated(() => {
@@ -92,8 +132,7 @@ watch(
   },
 );
 function restoreQuestion() {
-  if (!current.value || working.value || current.value.mode === "review")
-    return;
+  if (!current.value || working.value) return;
   input.value = current.value.question;
   draft.image =
     lastPhoto.value?.runId === current.value.id ? lastPhoto.value.image : "";
@@ -151,7 +190,11 @@ async function loadHistory() {
   const v = version;
   try {
     const list = await runs.list();
-    if (v === version) history.value = list;
+    if (v === version) {
+      history.value = list;
+      const refreshed = list.find((r) => r.id === current.value?.id);
+      if (refreshed && !isRunning(current.value)) current.value = refreshed;
+    }
   } catch (e) {
     if (v === version) error.value = (e as Error).message;
   }
@@ -187,6 +230,9 @@ watch(
     stopPolling();
     current.value = null;
     history.value = [];
+    deleteDialog.value?.close();
+    deletingRun.value = null;
+    deleteError.value = "";
     busy.value = false;
     error.value = "";
     cancelRequested.value = false;
@@ -223,6 +269,7 @@ onActivated(() => {
 });
 onDeactivated(() => {
   disconnectStream();
+  deleteDialog.value?.close();
   visible = false;
   stopPolling();
 });
@@ -304,8 +351,14 @@ function adoptRun(run: AgentRun) {
   schedule();
   void loadHistory();
 }
+function sendOnEnter(event: KeyboardEvent) {
+  if (event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat && !working.value && (input.value.trim() || draft.image))
+    void send();
+}
 async function send(answers?: Record<string, string>) {
-  if (!input.value.trim() || working.value) return;
+  if ((!input.value.trim() && !draft.image) || working.value) return;
   if (!user.farmer) {
     emit("login");
     return;
@@ -320,10 +373,12 @@ async function send(answers?: Record<string, string>) {
   cancelRequested.value = false;
   try {
     const r = await runs.start({
-      question: input.value.trim(),
+      question: input.value.trim() || "请观察这张作物照片，并说明先检查什么。",
       plotId: farm.selected.plotId,
       imageBase64: draft.image || undefined,
-      previousRunId: current.value?.id,
+      previousRunId: current.value?.contextChanged
+        ? undefined
+        : current.value?.id,
       answers,
     });
     if (v !== version) return;
@@ -371,12 +426,13 @@ function answerQuestions(answers: Record<string, string>) {
   input.value = "补充现场情况，请结合上一轮问题重新判断。";
   void send(answers);
 }
-function enter(e: KeyboardEvent) {
-  if (!e.shiftKey && !e.isComposing) {
-    e.preventDefault();
-    void send();
-  }
-}
+watch(
+  () => route.query.photo,
+  (photo) => {
+    if (photo === "1") showUpload.value = true;
+  },
+  { immediate: true },
+);
 </script>
 <template>
   <PlantingWorkspace
@@ -409,7 +465,7 @@ function enter(e: KeyboardEvent) {
         田块与历史
       </button>
       <button class="button secondary" :disabled="working" @click="reset">
-        <Icon name="plus" :size="16" />新对话
+        <Icon name="plus" :size="16" />{{ current ? "返回助手首页" : "新对话" }}
       </button>
     </section>
     <nav class="farmer-entry" aria-label="种植助手快捷入口">
@@ -421,21 +477,15 @@ function enter(e: KeyboardEvent) {
       >
         种植规划 →
       </button>
-      <button
-        :disabled="working"
-        @click="
-          input = '作物长得不对劲，请帮我核对原因和今天先做什么。';
-          showUpload = true;
-        "
-      >
-        拍照提问 →
+      <button :disabled="working" :aria-pressed="showUpload" @click="openPhoto">
+        <Icon name="camera" :size="18" />拍照问作物
       </button>
       <button :disabled="working" @click="recordToday">记农事 →</button>
     </nav>
     <div class="agent-layout agent-v1">
       <div class="conversation">
         <div class="conversation-scroll">
-          <div v-if="!current" class="chat-welcome">
+          <div v-if="!current && !showUpload" class="chat-welcome">
             <span class="assistant-emblem"
               ><Icon name="leaf" :size="37"
             /></span>
@@ -445,7 +495,7 @@ function enter(e: KeyboardEvent) {
                 @click="
                   input =
                     '番茄下部叶片发黄，请告诉我自己先检查哪里、怎么观察，还需要补充什么信息，并整理为我的观察清单。';
-                  showUpload = true;
+                  openPhoto();
                 "
               >
                 <Icon name="camera" :size="20" /><span
@@ -466,6 +516,12 @@ function enter(e: KeyboardEvent) {
               当前为示例地块。登录后使用真实账号数据；未登录不会调用模型或创建工单。
             </p>
           </div>
+          <PhotoQuestionGuide
+            v-else-if="!current"
+            :attached="!!draft.image"
+            @example="usePhotoExample"
+            @back="showUpload = false"
+          />
           <AgentRunCard
             v-else
             :run="current"
@@ -513,12 +569,12 @@ function enter(e: KeyboardEvent) {
             </div>
             <textarea
               v-model="input"
+              @keydown.enter="sendOnEnter"
               :disabled="working"
               rows="2"
               maxlength="4000"
               aria-label="向农事助手提问"
               placeholder="描述田里情况，补充最近的浇水、施肥等操作…"
-              @keydown.enter="enter"
             />
             <div class="composer-actions">
               <button
@@ -528,11 +584,11 @@ function enter(e: KeyboardEvent) {
                 @click="showUpload = !showUpload"
               >
                 <Icon name="camera" :size="17" />附上照片</button
-              ><span>Shift + Enter 换行</span
+              ><span>Enter 发送 · Shift+Enter 换行</span
               ><button
                 class="send-button"
                 type="submit"
-                :disabled="working || !input.trim()"
+                :disabled="working || (!input.trim() && !draft.image)"
                 aria-label="发送消息"
               >
                 <Icon name="up" :size="20" />
@@ -542,31 +598,7 @@ function enter(e: KeyboardEvent) {
         </div>
       </div>
       <aside id="agent-context-panel" class="context-panel">
-        <section class="field-shortcuts">
-          <h3>田块资料</h3>
-
-          <div>
-            <button
-              class="button secondary"
-              :disabled="working"
-              @click="openFields('profile')"
-            >
-              查看资料</button
-            ><button
-              class="button primary"
-              :disabled="working"
-              @click="recordToday"
-            >
-              记农事
-            </button>
-          </div>
-          <router-link
-            v-if="user.farmer && !farm.plots.length"
-            :to="{ path: '/fields', query: { new: '1', tab: 'profile' } }"
-            >添加第一块田 →</router-link
-          >
-        </section>
-        <h3>选择田块</h3>
+        <h3>当前田块</h3>
         <label class="context-selector"
           ><Icon name="leaf" :size="19" /><select
             :value="farm.selectedId"
@@ -582,37 +614,50 @@ function enter(e: KeyboardEvent) {
             </option>
           </select></label
         >
+        <div class="field-links">
+          <button :disabled="working" @click="openFields('profile')">
+            田块资料 ↗
+          </button>
+          <button :disabled="working" @click="recordToday">记农事 ↗</button>
+        </div>
         <div class="context-divider"></div>
-        <h3>历史任务</h3>
+        <h3>
+          历史对话 <span>{{ history.length }}</span>
+        </h3>
         <p v-if="!history.length" class="small-label">
           {{ user.farmer ? "暂无任务" : "登录后查看自己的任务。" }}
         </p>
         <div class="run-history">
-          <button
+          <div
+            class="history-item"
             v-for="r in history"
             :key="r.id"
             :class="{ selected: r.id === current?.id }"
-            :disabled="working"
-            @click="selectRun(r)"
           >
-            <b>{{ r.question }}</b
-            ><small>{{ r.plotCode }} · {{ statusName(r.status) }}</small>
-            <small v-if="r.reviewReminderAt" class="history-reminder"
-              >{{
-                r.reviewReminderAt <= reminderNow ? "已到复查时间" : "待复查"
-              }}
-              ·
-              {{
-                new Date(r.reviewReminderAt).toLocaleString("zh-CN", {
-                  month: "2-digit",
-                  day: "2-digit",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  hour12: false,
-                })
-              }}</small
+            <button
+              class="history-open"
+              :disabled="working"
+              @click="selectRun(r)"
             >
-          </button>
+              <b>{{ r.question }}</b
+              ><small>{{ r.plotCode }} · {{ statusName(r.status) }}</small>
+              <small v-if="r.reviewReminderAt" class="history-reminder"
+                >{{
+                  r.reviewReminderAt <= reminderNow ? "已到复查时间" : "待复查"
+                }}
+                ·
+                {{ formatDate(r.reviewReminderAt) }}</small
+              >
+            </button>
+            <button
+              class="history-delete"
+              :aria-label="'删除对话：' + r.question"
+              :disabled="working || isRunning(r) || deleting"
+              @click="askDelete(r)"
+            >
+              <Icon name="trash" :size="16" />
+            </button>
+          </div>
         </div>
         <div class="context-divider"></div>
         <details class="small-label">
@@ -623,9 +668,404 @@ function enter(e: KeyboardEvent) {
         </details>
       </aside>
     </div>
+    <dialog
+      ref="deleteDialog"
+      class="history-delete-dialog"
+      aria-labelledby="delete-history-title"
+      @cancel="deleting && $event.preventDefault()"
+    >
+      <h2 id="delete-history-title">删除这条对话？</h2>
+      <p>后续追问也会删除，已保存的农事记录不受影响。</p>
+      <p v-if="deleteError" class="error-banner" role="alert">
+        {{ deleteError }}
+      </p>
+      <div>
+        <button :disabled="deleting" @click="deleteDialog?.close()">保留</button
+        ><button
+          class="delete-confirm"
+          :disabled="deleting"
+          @click="deleteHistory"
+        >
+          {{ deleting ? "删除中…" : "确认删除" }}
+        </button>
+      </div>
+    </dialog>
   </div>
 </template>
 <style scoped>
+.agent-page.studio-agent .conversation-scroll:has(.photo-guide) {
+  height: auto;
+  min-height: 0;
+  max-height: 560px;
+}
+.agent-page.studio-agent .agent-photo :deep(.upload) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+  text-align: left;
+}
+.agent-page.studio-agent .agent-photo :deep(.hint) {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  gap: 10px;
+}
+.agent-page.studio-agent .agent-photo :deep(.hint p) {
+  margin: 0;
+  font-size: 12px;
+}
+.agent-page.studio-agent .agent-photo :deep(.ico) {
+  margin: 0;
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: none;
+}
+.agent-page.studio-agent .agent-photo :deep(.ico svg) {
+  width: 22px;
+  height: 22px;
+}
+.agent-page.studio-agent .agent-photo :deep(.small-label) {
+  display: none;
+}
+.agent-page.studio-agent .agent-photo :deep(button) {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.agent-page.studio-agent .agent-photo :deep(.pick) {
+  min-height: 48px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.agent-page.studio-agent .agent-photo :deep(.pick) {
+  flex: 1 1 120px;
+  background: #285b45;
+  border: 1px solid #285b45;
+  color: #fff;
+  font-weight: 600;
+}
+.agent-page.studio-agent .run-history .history-delete {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+}
+.agent-page.studio-agent .run-history .history-open {
+  background: transparent;
+}
+.agent-page.studio-agent .agent-layout {
+  grid-template-columns: minmax(0, 1fr) 244px;
+  gap: 20px;
+  align-items: start;
+}
+.agent-page.studio-agent .context-panel {
+  order: 0;
+  position: static;
+  padding: 20px 16px;
+  max-height: 760px;
+  border: 1px solid #e8e9e0;
+  border-radius: 16px;
+  background: #f4f4ee;
+}
+.agent-page.studio-agent .context-panel h3 {
+  display: flex;
+  justify-content: space-between;
+  color: #5d7168;
+  font-size: 12px;
+}
+.agent-page.studio-agent .context-panel h3 span {
+  color: #87958d;
+}
+.agent-page.studio-agent .context-selector {
+  border: 1px solid #dbe3dc;
+  background: #fff;
+  border-radius: 9px;
+}
+.agent-page.studio-agent .context-selector select {
+  min-width: 0;
+  width: 100%;
+  color: #344f43;
+  background: transparent;
+}
+.agent-page.studio-agent .field-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+}
+.field-links button {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: #6c8076;
+  font-size: 11px;
+  cursor: pointer;
+}
+.agent-page.studio-agent .context-divider {
+  margin: 22px 0;
+  background: #dce3dc;
+}
+.agent-page.studio-agent .conversation {
+  border: 1px solid #e0e4df;
+  border-radius: 18px;
+  background: #fffefa;
+  box-shadow: 0 12px 36px #23443808;
+}
+.agent-page.studio-agent .conversation-scroll {
+  height: clamp(340px, 48vh, 540px);
+  padding: 28px;
+  overflow: auto;
+}
+.agent-page.studio-agent .chat-welcome {
+  margin: 20px auto 28px;
+}
+.agent-page.studio-agent .assistant-emblem {
+  margin: 0 auto 20px;
+  background: #e5eee7;
+  color: #386b54;
+  border-radius: 20px;
+}
+.agent-page.studio-agent .chat-welcome h2 {
+  color: #294b3e;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}
+.agent-page.studio-agent .question-list {
+  margin-top: 24px;
+  gap: 12px;
+}
+.agent-page.studio-agent .question-list button {
+  background: #faf9f4;
+  border: 1px solid #e5e6dd;
+  border-radius: 12px;
+  color: #3e6352;
+}
+.agent-page.studio-agent .question-list b {
+  color: #365346;
+  font-size: 13px;
+}
+.agent-page.studio-agent .question-list small {
+  color: #879186;
+}
+.agent-page.studio-agent .composer-area {
+  padding: 16px 22px 22px;
+  background: #fffefa;
+  border-top: 1px solid #edf0e9;
+}
+.agent-page.studio-agent .composer {
+  background: #f7f8f4;
+  border: 1px solid #d9e2d9;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.agent-page.studio-agent .composer:focus-within {
+  border-color: #82a993;
+  box-shadow: 0 0 0 3px #43815c0c;
+}
+.agent-page.studio-agent .composer textarea {
+  background: transparent;
+  color: #2d483d;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.agent-page.studio-agent .composer-context {
+  color: #7a8b7f;
+}
+.agent-page.studio-agent .send-button {
+  background: #285b45;
+  color: #fff;
+  border-radius: 10px;
+}
+.agent-page.studio-agent .composer-attach {
+  color: #4e7c8c;
+}
+.agent-page.studio-agent .farmer-entry {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.agent-page.studio-agent .farmer-entry button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #fffefa;
+  border: 1px solid #dde4dc;
+  color: #526e5e;
+  border-radius: 10px;
+  padding: 11px 16px;
+}
+.agent-page.studio-agent .farmer-entry button[aria-pressed="true"] {
+  color: #366c80;
+  background: #eaf3f6;
+  border-color: #b7d2dd;
+}
+.agent-page.studio-agent .agent-photo {
+  margin-bottom: 12px;
+}
+.agent-page.studio-agent .agent-photo :deep(.upload) {
+  padding: 14px;
+  min-height: 0;
+  background: #f1f6f7;
+  border-color: #c6dbe2;
+}
+.agent-page.studio-agent .run-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.agent-page.studio-agent .history-item {
+  display: flex;
+  align-items: start;
+  gap: 2px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  min-width: 0;
+}
+.agent-page.studio-agent .history-item:hover {
+  background: #e6ece6;
+}
+.agent-page.studio-agent .history-item.selected {
+  background: #fffefa;
+  border-color: #d2ded2;
+}
+.agent-page.studio-agent .history-open {
+  display: block;
+  text-align: left;
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  box-shadow: none;
+}
+.agent-page.studio-agent .history-open b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  color: #385247;
+  font-size: 12px;
+  line-height: 1.65;
+  font-weight: 500;
+}
+.agent-page.studio-agent .history-open small {
+  display: block;
+  margin-top: 5px;
+  color: #8b978d;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.agent-page.studio-agent .history-delete {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  width: 30px;
+  min-height: 32px;
+  padding: 6px;
+  margin: 7px 3px 0 0;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: #8d9b91;
+  cursor: pointer;
+}
+.agent-page.studio-agent .history-delete:hover:not(:disabled) {
+  color: #ad5d4b;
+  background: #f5e8e2;
+}
+.agent-page.studio-agent .history-delete:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.history-delete-dialog {
+  width: min(380px, calc(100vw - 48px));
+  box-sizing: border-box;
+  border: 1px solid #e0e4dc;
+  border-radius: 18px;
+  padding: 26px;
+  background: #fffefa;
+  box-shadow: 0 24px 80px #173a352b;
+}
+.history-delete-dialog::backdrop {
+  background: #162e2a60;
+  backdrop-filter: blur(4px);
+}
+.history-delete-dialog h2 {
+  margin: 0 0 12px;
+  color: #294a3b;
+  font-size: 20px;
+}
+.history-delete-dialog p {
+  color: #7b867d;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.history-delete-dialog > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+.history-delete-dialog button {
+  padding: 10px 16px;
+  border: 1px solid #dce2d8;
+  border-radius: 8px;
+  background: #f5f6f1;
+  color: #546b5b;
+  cursor: pointer;
+}
+.history-delete-dialog .delete-confirm {
+  border-color: #a75b49;
+  background: #a75b49;
+  color: #fff;
+}
+@media (max-width: 1000px) {
+  .agent-page.studio-agent .agent-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agent-page.studio-agent .context-panel {
+    display: none;
+    max-height: 420px;
+  }
+  .agent-page.studio-agent.context-open .context-panel {
+    display: block;
+    order: -1;
+  }
+  .agent-page.studio-agent .context-toggle {
+    display: inline-flex;
+  }
+}
+@media (max-width: 600px) {
+  .agent-page.studio-agent .conversation-scroll {
+    padding: 20px 16px;
+    height: 390px;
+  }
+  .agent-page.studio-agent .composer-area {
+    padding: 12px;
+  }
+  .agent-page.studio-agent .chat-welcome h2 {
+    font-size: 24px;
+  }
+  .agent-page.studio-agent .question-list {
+    grid-template-columns: 1fr;
+  }
+  .agent-page.studio-agent .farmer-entry {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .agent-page.studio-agent .farmer-entry button {
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+}
 .farmer-entry {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

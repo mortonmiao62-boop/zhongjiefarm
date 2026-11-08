@@ -63,9 +63,14 @@ public class AdminPageController {
      * @return 数据总览视图
      */
     @GetMapping("/index")
+    public String home() {
+        return "redirect:/admin/plots";
+    }
+
+    @GetMapping("/overview")
     public String index(Model model, HttpSession session) {
         if (session.getAttribute("webAdmin") == null) return "redirect:/admin/login";
-        return "forward:/ai/admin-screen.html";
+        return "redirect:/ai/admin-screen.html";
     }
 
     /**
@@ -110,7 +115,7 @@ public class AdminPageController {
     @GetMapping("/plots")
     public String plots(Model model, HttpSession session) {
         if (session.getAttribute("webAdmin") == null) return "redirect:/admin/login";
-        model.addAttribute("pageTitle", "地块与实时数据");
+        model.addAttribute("pageTitle", "地块管理");
         model.addAttribute("pageActive", "plots");
         model.addAttribute("pageContent", "admin/plots");
         return "admin/index";
@@ -126,7 +131,7 @@ public class AdminPageController {
     @GetMapping("/users")
     public String users(Model model, HttpSession session) {
         if (session.getAttribute("webAdmin") == null) return "redirect:/admin/login";
-        model.addAttribute("pageTitle", "农户管理");
+        model.addAttribute("pageTitle", "用户管理");
         model.addAttribute("pageActive", "users");
         model.addAttribute("pageContent", "admin/users");
         return "admin/index";
@@ -174,7 +179,7 @@ public class AdminPageController {
     @GetMapping("/orders")
     public String orders(Model model, HttpSession session) {
         if (session.getAttribute("webAdmin") == null) return "redirect:/admin/login";
-        model.addAttribute("pageTitle", "农事工单");
+        model.addAttribute("pageTitle", "人工协助");
         model.addAttribute("pageActive", "orders");
         model.addAttribute("pageContent", "admin/orders");
         return "admin/index";
@@ -190,7 +195,7 @@ public class AdminPageController {
     @GetMapping("/growths")
     public String growths(Model model, HttpSession session) {
         if (session.getAttribute("webAdmin") == null) return "redirect:/admin/login";
-        model.addAttribute("pageTitle", "溯源记录");
+        model.addAttribute("pageTitle", "农事记录");
         model.addAttribute("pageActive", "growths");
         model.addAttribute("pageContent", "admin/growths");
         return "admin/index";

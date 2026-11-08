@@ -31,6 +31,12 @@
     <select id="selectPage" resultMap="cropMap">
         SELECT * FROM crop_type
         <where>
+            AND crop_id IN (
+                SELECT MIN(c.crop_id) FROM crop_type c
+                WHERE c.crop_name IN ('番茄','西红柿','小麦','冬小麦','春小麦','玉米','夏玉米','春玉米')
+                GROUP BY CASE WHEN c.crop_name LIKE '%小麦%' THEN 'wheat'
+                              WHEN c.crop_name LIKE '%玉米%' THEN 'corn' ELSE 'tomato' END
+            )
             <if test="cropName != null and cropName != ''">
                 AND crop_name LIKE CONCAT('%', #{cropName}, '%')
             </if>

@@ -120,6 +120,11 @@
   background: #fffffff0;
   box-shadow: 0 5px 20px #244b3c0b;
 }
+.scene-zoom-controls,.scene-view-controls {
+  display:flex;align-items:center;gap:4px;
+}
+.scene-view-controls {border-left:1px solid #dfe6dc;padding-left:7px;margin-left:3px;}
+.scene-navigation button:focus-visible {outline:2px solid #709d87;outline-offset:2px;}
 .scene-navigation button {
   min-width: 31px;
   height: 31px;

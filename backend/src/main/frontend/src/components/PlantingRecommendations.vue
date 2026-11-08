@@ -162,6 +162,38 @@ async function save() {
 </script>
 <template>
   <section v-if="run.planting" class="planting-recommendations">
+    <p class="small-label">
+      本次仅比较番茄、小麦、玉米，不代表当地全部可种作物。
+    </p>
+    <div
+      v-if="saved"
+      class="planning-next-step"
+      :data-stage="run.planting.startedAt ? 'started' : 'saved'"
+      role="status"
+    >
+      <span>{{ run.planting.startedAt ? "种植已登记" : "规划已保存" }}</span
+      ><b>{{
+        run.planting.startedAt
+          ? "接下来，记录田间变化"
+          : run.plotId == null
+            ? "下一步：登记真实田块"
+            : "下一步：实际播种后确认日期"
+      }}</b
+      ><router-link
+        v-if="run.planting.startedAt && run.plotId != null"
+        class="button primary"
+        :to="{
+          path: '/fields',
+          query: { plot: String(run.plotId), tab: 'record' },
+        }"
+        >记录这块田的农事</router-link
+      ><router-link
+        v-else-if="run.plotId == null"
+        class="button secondary"
+        :to="{ path: '/fields', query: { new: '1', tab: 'profile' } }"
+        >登记真实田块</router-link
+      >
+    </div>
     <div class="planting-result-heading">
       <h3>候选作物</h3>
       <p>
@@ -247,7 +279,9 @@ async function save() {
             {{ active.cropName }}
             <span>{{
               saved && run.planting.selectedCropId === active.cropId
-                ? "已保存规划"
+                ? run.planting.startedAt
+                  ? "已确认播种"
+                  : "已保存规划"
                 : "尚未保存"
             }}</span>
           </h4>

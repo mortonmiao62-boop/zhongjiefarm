@@ -7,7 +7,7 @@ import { useUserStore } from "../stores/user";
 import ImageUpload from "../components/ImageUpload.vue";
 import MessageBubble from "../components/MessageBubble.vue";
 import Icon from "../components/Icon.vue";
-import PageSkeleton from '../components/PageSkeleton.vue';
+import PageSkeleton from "../components/PageSkeleton.vue";
 import wheatExample from "../assets/diagnose/wheat-example.jpeg";
 const emit = defineEmits<{ (e: "login"): void }>();
 const user = useUserStore();
@@ -99,7 +99,7 @@ async function run() {
         </div>
         <div v-if="busy" class="diagnosis-empty" role="status">
           <h3>正在分析…</h3>
-          <PageSkeleton kind="analysis"/>
+          <PageSkeleton kind="analysis" />
         </div>
         <div v-else-if="result" class="diagnosis-result">
           <MessageBubble role="assistant" :content="result" />

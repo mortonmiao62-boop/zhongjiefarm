@@ -33,7 +33,7 @@ const router = createRouter({
     {
       path: "/diagnose",
       name: "diagnose",
-      component: () => import("../views/Diagnose.vue"),
+      redirect: (to) => ({ path: "/assistant", query: { ...to.query, photo: "1" } }),
     },
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],

@@ -1,14 +1,122 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import {
+  computed,
+  ref,
+  watch,
+  onActivated,
+  onDeactivated,
+  onBeforeUnmount,
+  nextTick,
+} from "vue";
+import { useRoute } from "vue-router";
 import { useFarmStore } from "../stores/farm";
 import {
   weatherSource,
+  weatherMetadata,
   metricSource,
   observationAge,
 } from "../utils/environment";
 import EnvironmentChart from "../components/EnvironmentChart.vue";
 import Icon from "../components/Icon.vue";
+import { formatDate } from "../utils/date";
 const farm = useFarmStore();
+const route = useRoute();
+const lastReading = computed(() =>
+  farm.latest?.dataSource === "unavailable"
+    ? [...farm.readings]
+        .reverse()
+        .find(
+          (reading) =>
+            reading.dataSource !== "unavailable" &&
+            [
+              reading.temperature,
+              reading.humidity,
+              reading.lightVal,
+              reading.rainfall,
+            ].some((value) => value != null),
+        )
+    : farm.latest,
+);
+const weatherFailure = computed(() =>
+  farm.latest?.dataSource === "unavailable"
+    ? weatherMetadata(farm.latest).reason || "天气同步未取得观测值"
+    : "",
+);
+const warningScope = ref("all");
+const warningFilter = ref("all");
+async function showActiveWarnings() {
+  warningScope.value = "all";
+  warningFilter.value = "active";
+  await nextTick();
+  document
+    .getElementById("field-warnings")
+    ?.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+const plotWarnings = computed(() =>
+  farm.warnings
+    .filter(
+      (warning) =>
+        warningScope.value === "all" || warning.plotId === farm.selectedId,
+    )
+    .sort((a, b) => b.warnId - a.warnId),
+);
+const currentWarnings = computed(() =>
+  plotWarnings.value.filter((warning) => farm.pending.includes(warning)),
+);
+const historyLimit = ref(6);
+const warningRows = computed(() =>
+  plotWarnings.value.filter(
+    (w) =>
+      warningFilter.value === "all" ||
+      (warningFilter.value === "processed"
+        ? w.dealFlag === 3
+        : warningFilter.value === "active"
+          ? farm.pending.includes(w)
+          : w.dealFlag !== 3 && !farm.pending.includes(w)),
+  ),
+);
+watch([warningScope, warningFilter], () => {
+  historyLimit.value = 6;
+});
+let warningTimer: ReturnType<typeof setInterval> | undefined;
+onActivated(() => {
+  void farm.refreshWarnings();
+  clearInterval(warningTimer);
+  warningTimer = setInterval(() => {
+    if (!document.hidden) void farm.refreshWarnings();
+  }, 30000);
+});
+watch(
+  [
+    () => route.path,
+    () => route.query.warnings,
+    () => route.query.plot,
+    () => farm.plots,
+  ],
+  async ([path, show, plot]) => {
+    if (path !== "/data" || show !== "1") return;
+    const id = Number(plot);
+    if (!farm.plots.some((field) => field.plotId === id)) return;
+    warningScope.value = "selected";
+    warningFilter.value = "all";
+    if (farm.selectedId !== id) void farm.select(id);
+    await nextTick();
+    if (route.path === "/data")
+      document
+        .getElementById("field-warnings")
+        ?.scrollIntoView({ block: "start" });
+  },
+  { immediate: true },
+);
+onDeactivated(() => clearInterval(warningTimer));
+onBeforeUnmount(() => clearInterval(warningTimer));
+watch(
+  () => farm.selectedId,
+  () => {
+    historyLimit.value = 6;
+  },
+);
+
 const count = ref(12);
 const metrics = [
   {
@@ -69,9 +177,15 @@ function spark(key: MetricKey) {
   return path;
 }
 const history = computed(() =>
-  [...farm.readings].sort(
-    (a, b) => new Date(b.simTime).getTime() - new Date(a.simTime).getTime(),
-  ),
+  farm.readings
+    .filter((row) =>
+      [row.temperature, row.humidity, row.lightVal, row.rainfall].some(
+        (value) => value != null,
+      ),
+    )
+    .sort(
+      (a, b) => new Date(b.simTime).getTime() - new Date(a.simTime).getTime(),
+    ),
 );
 watch(
   () => farm.selectedId,
@@ -114,10 +228,24 @@ function metric(value: number | null | undefined) {
           observationAge(farm.latest, farm.freshnessNow) || "暂无观测时间"
         }}</small>
       </div>
-      <p v-if="farm.readingError" class="error-banner">
-        {{ farm.readingError }}
+      <p
+        v-if="farm.readingError || weatherFailure"
+        class="error-banner"
+        role="status"
+      >
+        {{ farm.readingError || weatherFailure }}
         <button @click="farm.select(farm.selectedId!)">重试</button>
       </p>
+      <button
+        v-if="farm.pending.length"
+        class="data-alert-summary"
+        @click="showActiveWarnings"
+      >
+        <Icon name="alert" :size="20" /><span
+          ><b>{{ farm.pending.length }} 条预警待关注</b
+          ><small>查看对应田块和触发记录</small></span
+        ><Icon name="arrow" :size="18" />
+      </button>
       <div class="data-metrics">
         <article
           v-for="item in metrics"
@@ -129,7 +257,7 @@ function metric(value: number | null | undefined) {
             ><Icon :name="item.icon" :size="18" />
           </header>
           <strong
-            >{{ metric(farm.latest?.[item.key])
+            >{{ metric(lastReading?.[item.key])
             }}<small>{{ item.unit }}</small></strong
           >
           <svg viewBox="0 0 180 48" aria-hidden="true">
@@ -141,7 +269,7 @@ function metric(value: number | null | undefined) {
               stroke-linecap="round"
             />
           </svg>
-          <small>{{ metricSource(farm.latest, item.key) }}</small>
+          <small>{{ metricSource(lastReading, item.key) }}</small>
         </article>
       </div>
       <div class="data-visual-grid">
@@ -149,7 +277,7 @@ function metric(value: number | null | undefined) {
           <EnvironmentChart :readings="farm.readings" />
         </section>
         <aside class="data-range">
-          <span class="eyebrow">近24小时记录</span>
+          <span class="eyebrow">当前已载入记录</span>
           <h2>环境摘要</h2>
           <dl>
             <div v-for="item in metrics" :key="item.key">
@@ -160,14 +288,109 @@ function metric(value: number | null | undefined) {
               </dd>
             </div>
           </dl>
-          <p>{{ weatherSource(farm.latest) }}</p>
+          <p>{{ weatherSource(lastReading) }}</p>
+          <small v-if="lastReading && lastReading !== farm.latest"
+            >上次可用记录 · {{ formatDate(lastReading.simTime) }}</small
+          >
           <small>区域天气不等于田间实测；空气湿度不能代替土壤水分。</small>
         </aside>
       </div>
-      <section class="data-warnings">
-        <h2>
+
+      <section id="field-warnings" class="data-warnings warning-panel">
+        <header class="warning-heading">
+          <div>
+            <h2>预警记录</h2>
+            <small
+              >天气参考提醒，未结合生育期与设施条件作病害诊断；不据此直接浇水或用药。</small
+            >
+            <p>
+              {{
+                warningScope === "all" ? "我的全部田块" : farm.selected.plotCode
+              }}
+              · {{ plotWarnings.length }} 条
+            </p>
+          </div>
+          <span class="warning-count"
+            >{{ currentWarnings.length }} 条待关注</span
+          >
+        </header>
+        <div class="warning-controls">
+          <select v-model="warningScope" aria-label="预警田块范围">
+            <option value="all">全部田块</option>
+            <option value="selected">当前田块</option></select
+          ><select v-model="warningFilter" aria-label="预警处理状态">
+            <option value="all">全部记录</option>
+            <option value="active">待关注</option>
+            <option value="processed">天气提醒已解除</option>
+            <option value="unverified">历史与待核实</option></select
+          ><button
+            type="button"
+            :disabled="farm.warningRefreshing"
+            @click="farm.refreshWarnings()"
+          >
+            {{ farm.warningRefreshing ? "同步中…" : "刷新" }}
+          </button>
+        </div>
+        <p v-if="farm.warningError" class="error" role="alert">
+          {{ farm.warningError }}，保留上次记录。
+        </p>
+        <p v-if="!warningRows.length" class="warning-empty">当前范围暂无记录</p>
+        <ul class="warning-list">
+          <li
+            v-for="warning in warningRows.slice(0, historyLimit)"
+            :key="warning.warnId"
+          >
+            <div>
+              <strong>{{ warning.warnKind }}</strong
+              ><small
+                >{{
+                  farm.plots.find((p) => p.plotId === warning.plotId)?.plotCode
+                }}<template v-if="warning.observedAt">
+                  ·
+                  {{ formatDate(warning.observedAt) }}</template
+                ></small
+              ><small v-if="warning.dealFlag"
+                >跟进时间：{{
+                  warning.dealTime ? formatDate(warning.dealTime) : "未记录"
+                }}<br />处理备注：{{ warning.dealRemark || "未填写" }}</small
+              >
+            </div>
+            <span
+              >记录值 {{ warning.realVal ?? "—" }} · 阈值
+              {{ warning.triggerVal ?? "—" }}</span
+            >
+            <span
+              class="warning-tag"
+              :class="{ active: farm.pending.includes(warning) }"
+              >{{
+                warning.dealFlag === 3
+                  ? "天气提醒已解除"
+                  : warning.dealFlag === 2
+                    ? "待复查"
+                    : warning.dealFlag === 1
+                      ? "已跟进 · 待复查"
+                      : farm.pending.includes(warning)
+                        ? "待关注"
+                        : warning.environmentSource === "weather_api"
+                          ? "历史参考"
+                          : "来源待核实"
+              }}</span
+            >
+          </li>
+        </ul>
+        <button
+          v-if="historyLimit < warningRows.length"
+          type="button"
+          class="text-link"
+          @click="historyLimit += 6"
+        >
+          查看更多记录（{{ warningRows.length - historyLimit }}）
+        </button>
+      </section>
+      <details class="data-warnings observation-history">
+        <summary>
           观测明细 <small>{{ history.length }} 条</small>
-        </h2>
+        </summary>
         <div class="history-table">
           <table>
             <thead>
@@ -186,11 +409,7 @@ function metric(value: number | null | undefined) {
                 :key="row.weatherId ?? index"
               >
                 <td>
-                  {{
-                    new Date(row.simTime).toLocaleString("zh-CN", {
-                      timeZone: "Asia/Shanghai",
-                    })
-                  }}
+                  {{ formatDate(row.simTime) }}
                 </td>
                 <td>{{ metric(row.temperature) }}</td>
                 <td>{{ metric(row.humidity) }}</td>
@@ -209,32 +428,7 @@ function metric(value: number | null | undefined) {
         >
           更多记录
         </button>
-      </section>
-      <section class="data-warnings">
-        <h2>
-          待关注
-          <small>{{
-            farm.pending.filter((w) => w.plotId === farm.selectedId).length
-          }}</small>
-        </h2>
-        <p
-          v-for="warning in farm.pending.filter(
-            (w) => w.plotId === farm.selectedId,
-          )"
-          :key="warning.warnId"
-        >
-          {{ warning.warnKind }} · {{ warning.realVal }}
-        </p>
-        <p v-if="!farm.pending.some((w) => w.plotId === farm.selectedId)">
-          暂无提醒
-        </p>
-        <details>
-          <summary>数据说明</summary>
-          <p>
-            区域天气不等于田间实测；缺失值不代表零。历史来源未核实的提醒不计入当前提醒。
-          </p>
-        </details>
-      </section></template
+      </details></template
     >
     <div v-else class="data-empty">
       尚未登记田块 <router-link to="/fields">添加田块 ↗</router-link>
@@ -242,6 +436,75 @@ function metric(value: number | null | undefined) {
   </section>
 </template>
 <style scoped>
+.data-alert-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 20px;
+  margin: 0 0 20px;
+  border: 1px solid #e7d8b5;
+  border-radius: 12px;
+  background: #faf4e5;
+  color: #8b6d36;
+  text-align: left;
+}
+.data-alert-summary span {
+  flex: 1;
+}
+.data-alert-summary b {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+}
+.data-alert-summary small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #9c8b69;
+}
+.observation-history summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 500;
+  color: #466553;
+  list-style: none;
+}
+.observation-history summary::-webkit-details-marker {
+  display: none;
+}
+.observation-history summary::after {
+  content: "展开";
+  font-size: 12px;
+  font-weight: 400;
+  color: #829286;
+}
+.observation-history[open] summary::after {
+  content: "收起";
+}
+.observation-history[open] summary {
+  margin-bottom: 18px;
+}
+.warning-controls {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0 18px;
+}
+.warning-controls select,
+.warning-controls button {
+  padding: 8px 12px;
+  border: 1px solid #dce4dc;
+  border-radius: 8px;
+  background: #fffefa;
+  color: #426354;
+  font: inherit;
+  font-size: 12px;
+}
 .data-field-heading {
   display: flex;
   justify-content: space-between;
@@ -287,11 +550,19 @@ function metric(value: number | null | undefined) {
   margin-left: 5px;
   letter-spacing: 0;
 }
-.data-metrics svg {
+.data-metrics article > svg {
   display: block;
   width: 100%;
   height: 48px;
   margin-top: 6px;
+}
+.data-metrics header > svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+.data-metrics header > span {
+  white-space: nowrap;
 }
 .data-metrics article > small {
   font-size: 11px;
@@ -434,5 +705,81 @@ function metric(value: number | null | undefined) {
   margin-top: 24px;
   color: #72816e;
   font-size: 12px;
+}
+.warning-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.warning-heading h2,
+.warning-heading p {
+  margin: 0;
+}
+.warning-heading p,
+.warning-list small {
+  color: #65766c;
+  font-size: 12px;
+}
+.warning-heading p {
+  margin-top: 6px;
+}
+.warning-count,
+.warning-tag {
+  border-radius: 6px;
+  background: #edf0eb;
+  color: #425a4e;
+  padding: 5px 9px;
+  font-size: 12px;
+  width: fit-content;
+}
+.warning-tag.active {
+  background: #f7ebd3;
+  color: #705123;
+}
+.warning-empty {
+  padding: 14px;
+  background: #f1f4ee;
+  border-radius: 8px;
+}
+.warning-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.warning-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 0.4fr) max-content;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #e7e7df;
+  overflow-wrap: anywhere;
+}
+.warning-list small {
+  display: block;
+  margin-top: 4px;
+}
+.warning-history summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: #3a6151;
+}
+.warning-history summary span {
+  margin-left: 6px;
+}
+.warning-history button {
+  margin-top: 12px;
+}
+@media (max-width: 540px) {
+  .warning-list li {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 6px 10px;
+  }
+  .warning-list li > div {
+    grid-column: 1 / -1;
+  }
 }
 </style>

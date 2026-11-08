@@ -2,6 +2,7 @@
 import { computed, getCurrentInstance, ref, watch } from "vue";
 import type { Reading } from "../stores/farm";
 import { metricSource } from "../utils/environment";
+import { formatDate } from "../utils/date";
 const props = defineProps<{ readings: Reading[] }>();
 const gradientId = `environment-fill-${getCurrentInstance()!.uid}`;
 const metrics = {
@@ -49,16 +50,25 @@ function inspect(e: PointerEvent) {
 const values = computed(() =>
   samples.value.map((r) => Number(r[metric.value])),
 );
-const low = computed(
-  () =>
-    Math.floor(
-      Math.min(...values.value, metric.value === "temperature" ? 10 : 20) / 10,
-    ) * 10,
+const low = computed(() =>
+  metric.value === "rainfall"
+    ? 0
+    : Math.floor(
+        Math.min(...values.value, metric.value === "temperature" ? 10 : 20) /
+          10,
+      ) * 10,
 );
 const high = computed(
   () =>
     Math.ceil(
-      Math.max(...values.value, metric.value === "temperature" ? 30 : 80) / 10,
+      Math.max(
+        ...values.value,
+        metric.value === "rainfall"
+          ? 1
+          : metric.value === "temperature"
+            ? 30
+            : 80,
+      ) / 10,
     ) * 10,
 );
 const points = computed(() =>
@@ -107,6 +117,7 @@ const times = computed(() =>
     t
       ? new Date(t).toLocaleTimeString("zh-CN", {
           hour: "2-digit",
+          timeZone: "Asia/Shanghai",
           minute: "2-digit",
         })
       : "",
@@ -116,7 +127,7 @@ const times = computed(() =>
 <template>
   <div class="chart-head">
     <div>
-      <span class="eyebrow">ENVIRONMENT</span>
+      <span class="eyebrow">环境趋势</span>
       <h3>环境的变化</h3>
     </div>
     <div class="segmented" aria-label="图表指标">
@@ -138,7 +149,7 @@ const times = computed(() =>
     @pointermove="inspect"
     @pointerleave="cursor = null"
     role="img"
-    :aria-label="`${metrics[metric].label}趋势，${values.length}条记录`"
+    :aria-label="`${metrics[metric].label}${metric === 'rainfall' ? '柱状图' : '趋势'}，${values.length}条记录`"
   >
     <defs>
       <linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1">
@@ -160,18 +171,44 @@ const times = computed(() =>
         }}{{ metrics[metric].unit }}
       </text>
     </g>
-    <polyline
-      v-for="(segment, index) in segments"
-      :key="metric + segment + index"
-      class="animated-trend"
-      pathLength="1"
-      :points="segment"
-      fill="none"
-      :stroke="color"
-      stroke-width="2.5"
-      stroke-linejoin="round"
-      stroke-linecap="round"
-    />
+    <g v-if="metric === 'rainfall'">
+      <rect
+        v-for="(point, index) in points.split(' ')"
+        :key="index"
+        class="rain-bar"
+        :x="
+          Number(point.split(',')[0]) -
+          Math.min(12, 220 / Math.max(1, readings.length))
+        "
+        :y="Number(point.split(',')[1])"
+        :width="Math.min(24, 440 / Math.max(1, readings.length))"
+        :height="151 - Number(point.split(',')[1])"
+        rx="3"
+        :fill="color"
+      />
+    </g>
+    <template v-else>
+      <polyline
+        v-for="(segment, index) in segments"
+        :key="metric + segment + index"
+        class="animated-trend"
+        pathLength="1"
+        :points="segment"
+        fill="none"
+        :stroke="color"
+        stroke-width="2.5"
+        stroke-linejoin="round"
+        stroke-linecap="round"
+      />
+      <circle
+        v-for="(point, index) in points.split(' ')"
+        :key="index"
+        :cx="Number(point.split(',')[0])"
+        :cy="Number(point.split(',')[1])"
+        r="2.5"
+        :fill="color"
+      />
+    </template>
     <g v-if="activePoint">
       <line
         :x1="activePoint[0]"
@@ -212,7 +249,7 @@ const times = computed(() =>
   <div v-if="values.length" class="chart-inspector">
     <span
       >{{ cursor === null ? "最近有值记录" : "查看记录" }} ·
-      {{ samples[activeIndex]?.simTime?.replace("T", " ") }}</span
+      {{ formatDate(samples[activeIndex]?.simTime) }}</span
     >
     <strong :style="{ color }"
       >{{ values[activeIndex]?.toFixed(1) }} {{ metrics[metric].unit }}</strong
@@ -227,13 +264,16 @@ const times = computed(() =>
       @input="cursor = Number(($event.target as HTMLInputElement).value)"
     />
     <small
-      >{{ metricSource(samples[activeIndex], metric) }} ·
-      滑动查看历史；缺失区间不连线，动画不代表实时采集</small
+      >{{ metricSource(samples[activeIndex], metric) }} · 滑动查看 ·
+      缺失记录不补值</small
     >
   </div>
-  <div v-else class="quiet-empty">暂无环境记录</div>
+  <div v-else class="quiet-empty">暂无该指标记录</div>
 </template>
 <style scoped>
+.rain-bar {
+  opacity: 0.8;
+}
 .animated-trend {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;

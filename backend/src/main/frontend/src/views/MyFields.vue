@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useFarmStore } from "../stores/farm";
 import { useUserStore } from "../stores/user";
 import FarmerNotebook from "../components/FarmerNotebook.vue";
+import Icon from "../components/Icon.vue";
 import { runs } from "../api/runs";
 const emit = defineEmits<{ (e: "login"): void }>();
 const farm = useFarmStore(),
@@ -18,7 +19,7 @@ const tabs = [
   { key: "history", label: "历史记录" },
 ] as const;
 const section = computed(
-  () => tabs.find((tab) => tab.key === route.query.tab)?.key || "profile",
+  () => tabs.find((tab) => tab.key === route.query.tab)?.key || "record",
 );
 const creating = computed(() => route.query.new === "1" || !farm.plots.length);
 let version = 0;
@@ -111,21 +112,13 @@ onActivated(() => {
         <h3>添加第一块田</h3>
         <p>填写名称、面积和作物，未知项可留空。</p>
       </div>
-      <router-link
-        v-if="farm.selected && !creating"
-        class="fields-ask"
-        :to="{ path: '/', query: { plot: String(farm.selectedId) } }"
-        >在农田中查看 ↗</router-link
-      >
       <div class="fields-layout">
         <aside
           v-if="farm.plots.length"
           class="fields-list"
           aria-label="我的田块列表"
         >
-          <h3>
-            选择田块 <small>{{ farm.plots.length }}块</small>
-          </h3>
+          <h3>选择田块 <small>{{ farm.plots.length }}块</small></h3>
           <button
             v-for="plot in farm.plots"
             :key="plot.plotId"
@@ -143,11 +136,12 @@ onActivated(() => {
           </button>
         </aside>
         <section class="fields-content">
-          <h3>
+          <header class="field-current-heading"><div><span class="small-label">{{ creating ? '田块登记' : farm.selected?.plotStatus===1 ? '当前种植' : '当前休耕' }}</span><h3>
             {{
               creating ? "添加一块田" : farm.selected?.plotCode || "请选择田块"
             }}
-          </h3>
+          </h3><p v-if="!creating && farm.selected" class="field-current-meta"><Icon name="leaf" :size="16"/>{{ farm.selected.plotStatus===1 ? farm.cropName(farm.selected.cropId) : '待规划' }}<span>{{ farm.selected.plotArea }} 亩</span></p></div>
+          <div v-if="!creating && farm.selected" class="field-current-actions"><router-link class="text-link" :to="{path:'/',query:{plot:String(farm.selectedId)}}">在农田中查看 ↗</router-link><router-link class="button secondary" :to="{path:'/assistant',query:{plot:String(farm.selectedId)}}">问助手 →</router-link></div></header>
           <nav v-if="!creating" class="fields-tabs" aria-label="田块功能">
             <button
               v-for="tab in tabs"
@@ -168,21 +162,14 @@ onActivated(() => {
             @field-saved="fieldSaved"
             @continue="continueAdvice"
           />
-          <router-link
-            v-if="!creating && farm.selected"
-            class="fields-ask"
-            :to="{
-              path: '/assistant',
-              query: { plot: String(farm.selectedId) },
-            }"
-            >问助手 →</router-link
-          >
         </section>
       </div>
     </template>
   </div>
 </template>
 <style scoped>
+.field-current-heading{display:flex;justify-content:space-between;align-items:center;gap:20px;padding-bottom:22px;border-bottom:1px solid var(--line);margin-bottom:20px;min-width:0}.field-current-heading>div{min-width:0}.field-current-heading h3{margin:8px 0;font-size:23px;overflow-wrap:anywhere}.field-current-meta{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;color:#536a5e}.field-current-meta>span{margin-left:8px;padding-left:14px;border-left:1px solid var(--line);color:var(--muted)}.field-current-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12px;flex-shrink:0}
+@media(max-width:760px){.field-current-heading{align-items:flex-start;flex-direction:column;gap:12px}.field-current-heading h3{font-size:21px}.field-current-actions{width:100%;justify-content:space-between}}
 .my-fields-page {
   max-width: 1200px;
   margin: auto;

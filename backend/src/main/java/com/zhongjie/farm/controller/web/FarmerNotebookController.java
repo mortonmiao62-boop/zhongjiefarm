@@ -24,6 +24,28 @@ public class FarmerNotebookController {
     @Resource private org.springframework.transaction.support.TransactionTemplate transactions;
     @Resource private GrowthRecordSchema schema;
     @Resource private FieldNameSchema names;
+    @Resource private com.zhongjie.farm.task.WeatherSimTask weather;
+    @Resource private CropTypeService cropTypes;
+    @Resource private com.zhongjie.farm.service.ServiceOrderService orders;
+
+    @FarmerOnly @PostMapping("/{id}/weather")
+    public FarmResponse<Void> refreshWeather(@PathVariable Long id, HttpSession session) {
+        LandPlot plot = own(id, Auths.requireFarmerId(session));
+        try {
+            weather.refreshPlot(plot);
+            return FarmResponse.okMsg("天气已更新", null);
+        } catch (Exception failure) {
+            throw new BizException(503, "天气同步失败，请稍后重试");
+        }
+    }
+
+    private void validatePlantableCrop(Long cropId) {
+        if (cropId == null) return;
+        CropType crop = cropTypes.fetchById(cropId);
+        if (crop == null || crop.getCropName() == null || !crop.getCropName().matches(".*(番茄|西红柿|小麦|玉米).*"))
+            throw BizException.wrongParam("目前支持种植番茄、小麦和玉米");
+    }
+
     public static class FinishInput { public Long cropId; public boolean confirmed; public String note; }
     @FarmerOnly @PostMapping("/{id}/finish")
     public FarmResponse<Void> finish(@PathVariable Long id,@RequestBody FinishInput input,HttpSession session) {
@@ -66,12 +88,13 @@ public class FarmerNotebookController {
         public Long cropId;
         public boolean confirmCropChange;
     }
-    public static class RecordInput { public String stage, description, sourceRunId; public Integer actionIndex; public Long occurredAt; }
+    public static class RecordInput { public String stage, description, sourceRunId; public Integer actionIndex; public Long occurredAt; public boolean requestInspection; }
     @FarmerOnly @PostMapping
-    public FarmResponse<Long> create(@RequestBody FieldInput input, HttpSession session) {
+    public synchronized FarmResponse<Long> create(@RequestBody FieldInput input, HttpSession session) {
         Long fid = Auths.requireFarmerId(session);
         names.ensureDisplayNames();
         if (input == null || input.area == null) throw BizException.wrongParam("请填写面积");
+        validatePlantableCrop(input.cropId);
         LandPlot plot = new LandPlot();
         plot.setPlotCode(text(input.name, 40, "地块名称"));
         plot.setSoilType(text(input.soil, 40, "土壤类型"));
@@ -88,6 +111,7 @@ public class FarmerNotebookController {
         LandPlot plot = own(id, Auths.requireFarmerId(session));
         if (input == null || input.area == null) throw BizException.wrongParam("请填写面积");
         boolean cropChanged=!java.util.Objects.equals(plot.getCropId(), input.cropId);
+        if (cropChanged) validatePlantableCrop(input.cropId);
         if (cropChanged && !input.confirmCropChange)
             throw new BizException(409, "修改作物会影响后续分析，请明确确认作物变更");
         plot.setPlotCode(text(input.name,40,"地块名称")); plot.setSoilType(text(input.soil,40,"土壤类型"));
@@ -115,6 +139,7 @@ public class FarmerNotebookController {
         return FarmResponse.ok(growth.byPlot(id));
     }
     @FarmerOnly @PostMapping("/{id}/records")
+    @org.springframework.transaction.annotation.Transactional
     public FarmResponse<Void> record(@PathVariable Long id, @RequestBody RecordInput input, HttpSession session) {
         Long fid = Auths.requireFarmerId(session);
         LandPlot plot = own(id, fid);
@@ -138,8 +163,15 @@ public class FarmerNotebookController {
             .max(java.util.Comparator.comparing(GrowthRecord::getRecordId));
         if(cycleStart.isPresent() && cycleStart.get().getRecordTime()!=null && occurred<cycleStart.get().getRecordTime().getTime())
             throw BizException.wrongParam("该时间早于本茬播种，请核对日期；历史农事请在原记录中补充更正");
-        growth.addAt(id, plot.getCropId(), text(input.stage, 30, "记录类型或阶段"),
+        String stage = text(input.stage, 30, "记录类型或阶段");
+        growth.addAt(id, plot.getCropId(), stage,
             description, null, "农户自报#" + fid,new java.util.Date(occurred));
+        if (input.requestInspection) {
+            String remark = "人工协助请求（" + stage + "）：" + input.description.trim();
+            if (remark.length() > 200) remark = remark.substring(0, 199) + "…";
+            orders.submit(fid, id, "人工协助", remark);
+            return FarmResponse.okMsg("记录已保存，人工协助请求已提交；回复可在本页查看，不承诺上门或响应时限", null);
+        }
         return FarmResponse.okMsg("农事记录已保存", null);
     }
     private LandPlot own(Long id, Long fid) {

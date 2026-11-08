@@ -1,14 +1,18 @@
 <div class="admin-card">
     <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <span class="fw-bold" style="color:#16a34a"><i class="bi bi-diagram-3 me-1"></i>溯源记录管理</span>
+        <span class="fw-bold" style="color:#16a34a"><i class="bi bi-diagram-3 me-1"></i>农事记录管理</span>
         <div class="d-flex gap-2 align-items-center flex-wrap">
             <input class="form-control form-control-sm" style="width:200px" id="gKw" placeholder="🔍 搜索地块/作物/阶段" onkeyup="search()">
             <select class="form-select form-select-sm" id="gPlot" onchange="load()"><option value="">全部地块</option></select>
+            <select class="form-select form-select-sm" id="gSource" aria-label="记录来源" onchange="search()">
+                <option value="">全部来源</option>
+                <option value="farmer">农户自报</option>
+            </select>
             <button class="btn-ad btn-sm" onclick="addRec()">＋ 新增记录</button>
         </div>
     </div>
     <div class="table-responsive">
-        <table class="table ad-table align-middle">
+        <table class="table ad-table align-middle growth-table">
             <thead><tr><th>ID</th><th>地块</th><th>作物</th><th>阶段</th><th>图片</th><th>描述</th><th>操作人</th><th>时间</th><th style="width:140px">操作</th></tr></thead>
             <tbody id="tb"></tbody>
         </table>
@@ -17,7 +21,7 @@
 </div>
 
 <div class="modal fade" id="gModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content" style="border-radius:18px;border:none">
-    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-diagram-3 me-1"></i>溯源记录</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-diagram-3 me-1"></i>农事记录</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
     <div class="modal-body">
         <div class="mb-2"><label class="form-label small mb-1">地块</label><select class="form-select form-select-sm" id="fPlot"></select></div>
         <div class="mb-2"><label class="form-label small mb-1">生长阶段</label><select class="form-select form-select-sm" id="fStage"><option>播种</option><option>出苗</option><option>生长</option><option>开花</option><option>结果</option><option>成熟</option><option>采摘</option></select></div>
@@ -33,14 +37,14 @@
 <script>
 var PLOTS=[],RECS=[],editId=null,editStage=null,page=1,SIZE=10;
 function loadPlots(){
-    fetch('/web/plot/page?pageNum=1&pageSize=500').then(r=>r.json()).then(d=>{
+    fetch('/web/plot/page?pageNum=1&pageSize=500&showcaseOnly=false').then(r=>r.json()).then(d=>{
         if(d.code!==200)return;
         PLOTS=d.farmData||[];
         var h='<option value="">请选择地块</option>';
-        PLOTS.forEach(function(p){h+='<option value="'+p.plotId+'">'+p.plotCode+'</option>'});
+        PLOTS.forEach(function(p){h+='<option value="'+p.plotId+'">'+esc(p.plotCode)+'</option>'});
         document.getElementById('fPlot').innerHTML=h;
         h='<option value="">全部地块</option>';
-        PLOTS.forEach(function(p){h+='<option value="'+p.plotId+'">'+p.plotCode+'</option>'});
+        PLOTS.forEach(function(p){h+='<option value="'+p.plotId+'">'+esc(p.plotCode)+'</option>'});
         document.getElementById('gPlot').innerHTML=h;
         load();
     });
@@ -54,9 +58,31 @@ function load(){
         render();
     });
 }
+function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+        '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+    })[ch]);
+}
+function recordDescription(record) {
+    if (record.stage !== '地块条件更新') return record.description || '—';
+    try {
+        var data = JSON.parse(record.description);
+        var fields = [
+            ['地区', data.region], ['种植方式', data.growingMethod],
+            ['生育期', data.growthStage], ['水源', data.waterSource],
+            ['播种日期', data.sowingDate], ['品种', data.variety]
+        ];
+        return fields.filter(pair => typeof pair[1] === 'string' && pair[1].trim())
+            .map(pair => pair.join('：')).join(' · ') || data.source || '待填写田块条件';
+    } catch (error) {
+        return '这条田块条件无法读取';
+    }
+}
 function render(){
     var kw=(document.getElementById('gKw').value||'').trim().toLowerCase();
+    var source=document.getElementById('gSource').value;
     var list=RECS.filter(function(g){
+        if(source==='farmer' && !String(g.operator||'').startsWith('农户自报#'))return false;
         if(!kw)return true;
         var s=((g.plotCode||'')+' '+(g.cropName||'')+' '+(g.stage||'')+' '+(g.description||'')+' '+(g.operator||'')).toLowerCase();
         return s.indexOf(kw)>-1;
@@ -67,10 +93,10 @@ function render(){
     var view=list.slice((page-1)*SIZE,page*SIZE);
     var rows='';
     view.forEach(function(g){
-        var img=g.image?'<img src="'+g.image+'" style="width:46px;height:46px;object-fit:cover;border-radius:6px">':'<span class="text-muted">—</span>';
-        rows+='<tr><td class="fw-semibold">'+g.recordId+'</td><td>'+g.plotCode+'</td><td>'+(g.cropName||'-')+'</td><td><span class="fj-badge fj-badge-green">'+g.stage+'</span></td><td>'+img+'</td><td class="small">'+(g.description||'-')+'</td><td>'+(g.operator||'-')+'</td><td>'+(g.recordTime?g.recordTime.substring(0,16):'-')+'</td><td><button class="btn-ad-ghost btn-sm me-1" onclick="editRec('+g.recordId+')">编辑</button><button class="btn-ad-danger btn-sm" onclick="del('+g.recordId+')">删除</button></td></tr>';
+        var img=g.image?'<img src="'+esc(g.image)+'" alt="农事记录照片" onerror="this.hidden=true;this.nextElementSibling.hidden=false" style="width:64px;height:52px;object-fit:cover;border-radius:6px"><span hidden class="text-muted small">原图不可用</span>':'<span class="text-muted">—</span>';
+        rows+='<tr><td class="fw-semibold">'+Number(g.recordId)+'</td><td>'+esc(g.plotCode)+'</td><td>'+esc(g.cropName||'—')+'</td><td><span class="fj-badge fj-badge-green">'+esc(g.stage)+'</span></td><td>'+img+'</td><td class="growth-description small">'+esc(recordDescription(g))+'</td><td>'+esc(g.operator||'—')+'</td><td>'+esc(FARM.formatDate(g.recordTime))+'</td><td><button class="btn-ad-ghost btn-sm me-1" onclick="editRec('+Number(g.recordId)+')">编辑</button><button class="btn-ad-danger btn-sm" onclick="del('+Number(g.recordId)+')">删除</button></td></tr>';
     });
-    document.getElementById('tb').innerHTML=rows||'<tr><td colspan=9 class="text-center text-muted py-4">暂无溯源记录</td></tr>';
+    document.getElementById('tb').innerHTML=rows||'<tr><td colspan=9 class="text-center text-muted py-4">暂无农事记录</td></tr>';
     renderPager(total,pages);
 }
 function renderPager(total,pages){

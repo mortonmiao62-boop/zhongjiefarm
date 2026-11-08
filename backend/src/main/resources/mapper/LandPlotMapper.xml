@@ -9,6 +9,8 @@
         <result column="plot_area" property="plotArea"/>
         <result column="farmer_id" property="farmerId"/>
         <result column="crop_id" property="cropId"/>
+        <result column="farmer_name" property="farmerName"/>
+        <result column="crop_name" property="cropName"/>
         <result column="plot_lng" property="plotLng"/>
         <result column="plot_lat" property="plotLat"/>
         <result column="soil_type" property="soilType"/>
@@ -18,7 +20,7 @@
     </resultMap>
 
     <select id="selectById" resultMap="plotMap">
-        SELECT * FROM land_plot WHERE plot_id = #{plotId}
+        SELECT p.*,f.farmer_name,c.crop_name FROM land_plot p LEFT JOIN farmer_user f ON f.farmer_id=p.farmer_id LEFT JOIN crop_type c ON c.crop_id=p.crop_id WHERE p.plot_id = #{plotId}
     </select>
 
     <select id="selectByCode" resultMap="plotMap">
@@ -26,8 +28,25 @@
     </select>
 
     <select id="selectPage" resultMap="plotMap">
-        SELECT * FROM land_plot
+        SELECT land_plot.*,
+            (SELECT f.farmer_name FROM farmer_user f WHERE f.farmer_id=land_plot.farmer_id) AS farmer_name,
+            (SELECT c.crop_name FROM crop_type c WHERE c.crop_id=land_plot.crop_id) AS crop_name
+        FROM land_plot
         <where>
+            AND plot_id NOT IN (SELECT hidden.plot_id FROM land_plot hidden WHERE hidden.plot_id = 5 AND hidden.plot_code = 'LP-WF-005')
+            <if test="showcaseOnly">
+            AND plot_id IN (
+                SELECT MIN(p.plot_id) FROM land_plot p JOIN crop_type c ON c.crop_id = p.crop_id
+                WHERE p.farmer_id = COALESCE((SELECT MIN(f.farmer_id) FROM farmer_user f WHERE f.phone = #{showcasePhone}), 1) AND p.plot_status = 1
+                  AND c.crop_name IN ('番茄','西红柿','小麦','冬小麦','春小麦','玉米','夏玉米','春玉米')
+                GROUP BY CASE WHEN c.crop_name LIKE '%小麦%' THEN 'wheat'
+                              WHEN c.crop_name LIKE '%玉米%' THEN 'corn' ELSE 'tomato' END
+                UNION ALL
+                SELECT COALESCE(MIN(CASE WHEN p.farmer_id = COALESCE((SELECT MIN(f.farmer_id) FROM farmer_user f WHERE f.phone = #{showcasePhone}), 1) THEN p.plot_id END),
+                                MIN(CASE WHEN p.plot_code = 'LP-IDLE-001' AND p.farmer_id = 0 THEN p.plot_id END))
+                FROM land_plot p WHERE p.plot_status = 0
+            )
+            </if>
             <if test="plotCode != null and plotCode != ''">
                 AND plot_code LIKE CONCAT('%', #{plotCode}, '%')
             </if>
@@ -51,7 +70,7 @@
     </select>
 
     <select id="countByFarmerId" resultType="int">
-        SELECT COUNT(*) FROM land_plot WHERE farmer_id = #{farmerId} AND plot_status = 1
+        SELECT COUNT(*) FROM land_plot WHERE farmer_id = #{farmerId}
     </select>
 
     <insert id="insertOne" parameterType="com.zhongjie.farm.entity.LandPlot"

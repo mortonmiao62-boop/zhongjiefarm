@@ -296,6 +296,18 @@ const ok = (data) => ({
       "Dashboard uses administrator API without farmer session requests",
       farmerCalls === 0,
     );
+    for (const viewport of [{ width: 1440, height: 800 }, { width: 1920, height: 1080 }]) {
+      await page.setViewportSize(viewport);
+      check(`Field details stay above recent activity at ${viewport.width}`, await page.evaluate(() => {
+        const detail = document.querySelector('.detail-panel').getBoundingClientRect();
+        const activity = document.querySelector('.activity-panel').getBoundingClientRect();
+        return detail.bottom <= activity.top && detail.height > 0;
+      }));
+    }
+    await page.getByRole('button', { name: '环境', exact: true }).click();
+    check('Environment layer can be enabled', await page.getByRole('button', { name: '环境', exact: true }).getAttribute('aria-pressed') === 'true');
+    await page.getByRole('button', { name: '全景', exact: true }).click();
+    check('Overview clears environment layer', await page.getByRole('button', { name: '环境', exact: true }).getAttribute('aria-pressed') === 'false');
     check(
       "Verified regional weather is labelled",
       (await page.locator(".environment-origin").innerText()).includes(
@@ -356,7 +368,7 @@ const ok = (data) => ({
     await page.getByRole("button", { name: "管理功能", exact: true }).click();
     check(
       "Legacy management functions remain reachable",
-      (await page.locator("dialog[open] nav a").count()) === 10 &&
+      (await page.locator("dialog[open] nav a").count()) === 6 &&
         (await page.locator('dialog a[href="/admin/plots"]').count()) === 1,
     );
     await page.keyboard.press("Escape");
@@ -389,8 +401,9 @@ const ok = (data) => ({
       document.querySelector(".scope-caption")?.textContent.includes("小麦"),
     );
     check(
-      "Crop filter updates scene list and plot count",
-      (await page.locator(".screen-flat button").count()) === 2 &&
+      "Crop filter keeps the full scene and focuses the matching field",
+      (await page.locator(".screen-flat button").count()) === 6 &&
+        (await page.locator('.detail-panel header span').innerText()) === '#2' &&
         (
           await page.locator(".screen-kpis strong").first().innerText()
         ).startsWith("2"),
@@ -404,8 +417,9 @@ const ok = (data) => ({
     await page.getByRole("button", { name: "搜索", exact: true }).click();
     await page.getByText("当前范围没有匹配田块", { exact: false }).waitFor();
     check(
-      "Empty filter has no residual field detail",
-      (await page.locator(".detail-panel h3").count()) === 0 &&
+      "Empty filter retains the full scene while reporting no matches",
+      (await page.locator(".detail-panel h3").count()) === 1 &&
+        (await page.locator('.screen-flat button').count()) === 6 &&
         (
           await page.locator(".screen-kpis strong").first().innerText()
         ).startsWith("0"),
@@ -444,14 +458,14 @@ const ok = (data) => ({
     await page.locator(".followup-error").waitFor({ state: "hidden" });
     await page
       .getByRole("combobox", { name: "跟进状态" })
-      .selectOption("processed");
+      .selectOption("resolved");
     await page.getByRole("button", { name: "保存跟进", exact: true }).click();
     await page.waitForFunction(
       () => document.querySelectorAll(".followup-history li").length === 2,
     );
     check(
       "Completion preserves prior contact entry",
-      history.state === "processed" && history.entries.length === 2,
+      history.state === "resolved" && history.entries.length === 2,
     );
     await capture(page,{
       path: path.join(output, "followup.png"),
@@ -493,7 +507,7 @@ const ok = (data) => ({
       ),
     );
     await page.getByRole('combobox',{name:'提醒处理状态'}).selectOption('processed');
-    await page.locator('.alert-follow').first().click();await page.locator('.followup-state').getByText('当前：已处理').waitFor();
+    await page.locator('.alert-follow').first().click();await page.locator('.followup-state').getByText('当前：天气提醒已解除').waitFor();
     check('Followup form also fits a phone screen',await page.locator('.admin-followup-dialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await capture(page,{path:path.join(output,'followup-mobile.png'),fullPage:true});await page.keyboard.press('Escape');
     check("No browser runtime errors", errors.length === 0);

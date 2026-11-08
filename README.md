@@ -1,58 +1,30 @@
- 种界 · 农事助手
+# 种界 · 农事助手
 
-帮助农户观察作物、记录农事与规划种植的 Web Agent。支持照片线索分析、资料检索、农户自用观察清单、现场反馈复核，以及种植候选的 3D 比较。
+种界是一个面向农户的 Web 应用。登记田块后，可以记录农事、上传作物照片向助手提问，也可以比较休耕地的种植方案。规划保存后，由农户在实际播种时确认日期。结束本茬后，田块恢复休耕，记录留在历史里。
 
-技术栈
+农户端用 Vue 3、TypeScript、Pinia 和 Three.js。后端用 Java 8、Spring Boot 2.7 和 MySQL。模型与知识库检索分别配置，环境变量见 [配置模板](backend/.env.example)。
 
-Vue 3 / TypeScript / Pinia / Three.js；Spring Boot 2.7 / Java 8 / MySQL。文本和图片模型使用 DeepSeek，知识检索使用百炼。模型工具由服务端进行归属、参数与证据校验。
+## 本地启动
 
-## 本地开发
-
-安装 JDK 8、Maven、Node.js 与 MySQL。新数据库使用 backend/sql/init.sql 初始化；已有数据库按需检查迁移脚本，不重复初始化。
-
-在后端运行环境配置 DB_PASSWORD、DEEPSEEK_API_KEY、BAILIAN_API_KEY；其他配置见 [环境变量模板](backend/.env.example)。普通 .env 文件不会被 Spring 自动加载。开发机可使用已被 Git 忽略的 backend/application-private.yml，后端工作目录设为 backend。
+新建数据库时执行 `backend/sql/init.sql`。已有数据的环境按需执行迁移脚本。配置数据库密码和所需的模型密钥后，在项目根目录运行：
 
 ```sh
-# 后端
 cd backend
 mvn spring-boot:run
 ```
 
+另开一个终端，从项目根目录运行：
+
 ```sh
-# 另一终端：前端开发
 cd backend/src/main/frontend
 npm ci
 npm run dev -- --host 127.0.0.1
 ```
 
-访问 Vite 打印的 /ai/ 地址，API 代理指向 localhost:8088。
+打开 Vite 输出的 `/ai/` 地址。开发环境的 API 请求由 Vite 转发到本地 8088 端口。也可以在前端目录运行 `npm run build`，再由 Spring 提供页面。
 
-## 检查和打包
+## 数据与检查
 
-前端构建产物不提交 Git。打包后端前必须先构建前端：
+农田的 3D 场景用于示意，环境数据以页面标注的来源为准。农事记录保存在后端数据库，助手在分析时参考当前茬次的近期记录。
 
-```sh
-cd backend/src/main/frontend
-npm ci
-npm run typecheck
-npm run build
-```
-
-```sh
-cd backend
-mvn test
-mvn package
-java -jar target/zhongjie-farm-1.0.0.jar
-```
-
-访问 http://localhost:8088/ai/index.html。浏览器回归脚本位于前端 scripts/，通过 test:ui、test:farm、test:planting、test:v2、test:v3 执行；需本机 Playwright 与 Edge。这些检查使用显式接口样本，不代表农技准确率。真实模型检查需显式启用 AGENT_LIVE_SMOKE，并产生 API 用量。
-
-## 文档与数据
-
-- [使用与部署说明](docs/usage.md)
-- [前端开发](backend/src/main/frontend/README.md)
-- [知识资料来源与维护](backend/doc/knowledge/tomato-v2/README.md)
-- [评测案例](backend/doc/evaluation/cases.json)
-- [现场复核场景](backend/doc/evaluation/review-cases-v3.json)
-
-三维场景为示意，环境记录可能包含模拟数据。保存规划不等于实际种植，复核建议不是确诊；巡查工单需用户确认。现场补拍照片受保护存储，部署迁移需同时备份任务数据库与私有照片目录。
+前端用 `npm run typecheck` 检查类型，后端用 `mvn test` 运行测试。[Agent 评测题](backend/doc/evaluation/cases.json)和[现场复查场景](backend/doc/evaluation/review-cases-v3.json)用于记录评测问题与预期行为。

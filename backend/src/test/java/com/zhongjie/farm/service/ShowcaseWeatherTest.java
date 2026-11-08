@@ -3,28 +3,30 @@ import com.zhongjie.farm.entity.*;
 import com.zhongjie.farm.mapper.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 class ShowcaseWeatherTest {
- @Test void prepareAcceptsSeasonalNamesAndDoesNotDuplicatePlots(){
-  ShowcaseWeather service=new ShowcaseWeather();LandPlotMapper plots=mock(LandPlotMapper.class);FarmerUserMapper farmers=mock(FarmerUserMapper.class);CropTypeMapper crops=mock(CropTypeMapper.class);
-  ReflectionTestUtils.setField(service,"plots",plots);ReflectionTestUtils.setField(service,"farmers",farmers);ReflectionTestUtils.setField(service,"crops",crops);ReflectionTestUtils.setField(service,"phone","showcase-fixture");
+ private ShowcaseWeather service(LandPlotMapper plots,FarmerUserMapper farmers){ShowcaseWeather service=new ShowcaseWeather();ReflectionTestUtils.setField(service,"plots",plots);ReflectionTestUtils.setField(service,"farmers",farmers);ReflectionTestUtils.setField(service,"phone","showcase-fixture");return service;}
+ @Test void loginNeverAddsMissingCropsOrRestoresDeletedPlots(){
+  LandPlotMapper plots=mock(LandPlotMapper.class);FarmerUserMapper farmers=mock(FarmerUserMapper.class);ShowcaseWeather service=service(plots,farmers);
   FarmerUser owner=new FarmerUser();owner.setFarmerId(7L);owner.setPhone("showcase-fixture");
-  java.util.List<LandPlot> saved=new java.util.ArrayList<>();when(plots.selectByFarmerId(7L)).thenAnswer(i->new java.util.ArrayList<>(saved));doAnswer(i->{saved.add(i.getArgument(0));return 1;}).when(plots).insertOne(any());
-  java.util.List<CropType> catalog=new java.util.ArrayList<>();long id=1;for(String name:java.util.Arrays.asList("西红柿","冬小麦","夏玉米")){CropType crop=new CropType();crop.setCropId(id++);crop.setCropName(name);catalog.add(crop);}when(crops.selectAll()).thenReturn(catalog);
-  service.prepare(owner);service.prepare(owner);assertEquals(4,saved.size());verify(plots,times(4)).insertOne(any());assertEquals(3,saved.stream().filter(p->Integer.valueOf(1).equals(p.getPlotStatus())).count());
+  LandPlot tomato=new LandPlot();tomato.setCropId(4L);tomato.setPlotStatus(1);
+  when(plots.selectByFarmerId(7L)).thenReturn(Collections.singletonList(tomato),Collections.emptyList());
+  service.prepare(owner);assertEquals(1,owner.getPlotCount());service.prepare(owner);assertEquals(0,owner.getPlotCount());
+  verify(plots,never()).insertOne(any());verify(farmers).updatePlotCount(7L,1);verify(farmers).updatePlotCount(7L,0);
  }
- @Test void absentCropCatalogDoesNotPreventPreparation(){
-  ShowcaseWeather service=new ShowcaseWeather();LandPlotMapper plots=mock(LandPlotMapper.class);FarmerUserMapper farmers=mock(FarmerUserMapper.class);CropTypeMapper crops=mock(CropTypeMapper.class);
-  ReflectionTestUtils.setField(service,"plots",plots);ReflectionTestUtils.setField(service,"farmers",farmers);ReflectionTestUtils.setField(service,"crops",crops);ReflectionTestUtils.setField(service,"phone","showcase-fixture");when(plots.selectByFarmerId(7L)).thenReturn(java.util.Collections.emptyList());when(crops.selectAll()).thenReturn(java.util.Collections.emptyList());FarmerUser owner=new FarmerUser();owner.setFarmerId(7L);owner.setPhone("showcase-fixture");assertDoesNotThrow(()->service.prepare(owner));
+ @Test void everyShowcaseFieldHasItsOwnStableSeriesAndHistoricalRainDoesNotMoveWithWindowSize(){
+  LandPlotMapper plots=mock(LandPlotMapper.class);FarmerUserMapper farmers=mock(FarmerUserMapper.class);ShowcaseWeather service=service(plots,farmers);
+  FarmerUser owner=new FarmerUser();owner.setFarmerId(7L);owner.setPhone("showcase-fixture");when(farmers.selectById(7L)).thenReturn(owner);
+  LandPlot plot=new LandPlot();plot.setFarmerId(7L);plot.setPlotStatus(1);when(plots.selectById(anyLong())).thenReturn(plot);
+  List<SimWeather> first=service.readings(1L,24), second=service.readings(2L,24), longer=service.readings(1L,48);
+  assertNotEquals(first.get(0).getTemperature(),second.get(0).getTemperature());assertNotEquals(first.get(0).getHumidity(),second.get(0).getHumidity());
+  for(int i=0;i<24;i++){assertEquals(1L,first.get(i).getPlotId());assertEquals(first.get(i).getTemperature(),longer.get(i).getTemperature());assertEquals(first.get(i).getRainfall(),longer.get(i).getRainfall());assertFalse(WeatherEvidence.usable(first.get(i),"temperature"));assertEquals("simulated",first.get(i).getDataSource());}
+  int localHour=first.get(0).getSimTime().toInstant().atZone(java.time.ZoneId.of("Asia/Shanghai")).getHour();if(localHour<6||localHour>=18)assertEquals(0,first.get(0).getLightVal());
  }
- @Test void optInOwnerOnlyAndAlwaysLabeled(){
-  ShowcaseWeather service=new ShowcaseWeather();LandPlotMapper plots=mock(LandPlotMapper.class);FarmerUserMapper farmers=mock(FarmerUserMapper.class);
-  ReflectionTestUtils.setField(service,"plots",plots);ReflectionTestUtils.setField(service,"farmers",farmers);
-  assertNull(service.readings(1L,24));verifyNoInteractions(plots);
-  ReflectionTestUtils.setField(service,"phone","fixture-showcase");LandPlot plot=new LandPlot();plot.setFarmerId(7L);plot.setPlotStatus(1);when(plots.selectById(1L)).thenReturn(plot);
-  FarmerUser farmer=new FarmerUser();farmer.setPhone("another-account");when(farmers.selectById(7L)).thenReturn(farmer);assertNull(service.readings(1L,24));
-  farmer.setPhone("fixture-showcase");java.util.List<SimWeather> rows=service.readings(1L,48);assertEquals(48,rows.size());assertEquals("simulated",rows.get(0).getDataSource());assertNotNull(rows.get(0).getRainfall());assertNotEquals(rows.get(0).getTemperature(),rows.get(6).getTemperature());assertFalse(WeatherEvidence.usable(rows.get(0),"temperature"));
-  plot.setPlotStatus(0);assertNull(service.readings(1L,24));
+ @Test void anotherAccountNeverReceivesShowcaseData(){
+  LandPlotMapper plots=mock(LandPlotMapper.class);FarmerUserMapper farmers=mock(FarmerUserMapper.class);ShowcaseWeather service=service(plots,farmers);
+  LandPlot plot=new LandPlot();plot.setFarmerId(8L);when(plots.selectById(1L)).thenReturn(plot);FarmerUser owner=new FarmerUser();owner.setPhone("ordinary-user");when(farmers.selectById(8L)).thenReturn(owner);assertNull(service.readings(1L,24));
  }
 }

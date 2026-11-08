@@ -1,4 +1,13 @@
 var FARM={};
+FARM.formatDate=function(value){
+    if(value==null||value==='')return '—';
+    if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value)){
+        value=value.replace(' ','T')+'+08:00';
+    }
+    var date=new Date(value);
+    if(Number.isNaN(date.getTime()))return '—';
+    return new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).format(date);
+};
 FARM.get=function(u,d,c){d=d||{};var q=[];for(var k in d)q.push(k+'='+encodeURIComponent(d[k]));u=u+(q.length?'?'+q.join('&'):'');fetch(u).then(function(r){return r.json()}).then(function(j){c&&c(j)}).catch(function(){c&&c(null)})};
 FARM.post=function(u,d,c){fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d||{})}).then(function(r){return r.json()}).then(function(j){c&&c(j)}).catch(function(){c&&c(null)})};
 FARM.put=function(u,d,c){fetch(u,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(d||{})}).then(function(r){return r.json()}).then(function(j){c&&c(j)}).catch(function(){c&&c(null)})};

@@ -109,7 +109,7 @@ ol {
   height: auto;
   max-height: 55px;
   object-fit: contain;
-  filter: brightness(0) invert(1);
+  filter: url("./brand/dark-brand.svg#dark-brand");
 }
 .screen-brand > span {
   display: grid;
@@ -176,11 +176,19 @@ ol {
   margin-right: 8px;
   font-variant-numeric: tabular-nums;
 }
-.screen-tools button {
+.screen-tools button,
+.screen-tools .screen-back {
   display: flex;
   gap: 6px;
   align-items: center;
   font-size: 11px;
+}
+.screen-tools .screen-back {
+  border: 1px solid #52714d;
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: #c5ded0;
+  white-space: nowrap;
 }
 .screen-kpis {
   display: grid;
@@ -209,7 +217,7 @@ ol {
   border: 1px solid #45603b;
 }
 .screen-kpis article > div > span {
-  font-size: 11px;
+  font-size: 12px;
   color: #a1b9b8;
 }
 .screen-kpis strong {
@@ -256,7 +264,7 @@ ol {
   min-height: 0;
 }
 .screen-panel {
-  border: 1px solid #36545b;
+  border: 1px solid #2b454e;
   border-radius: 11px;
   background: linear-gradient(130deg, #19363ce8, #142e35e8);
   min-width: 0;
@@ -264,6 +272,14 @@ ol {
   overflow: hidden;
   box-shadow: 0 8px 25px #00130b22;
 }
+.scene-panel {border-color:#49675e;box-shadow:0 8px 28px #00130b26;}
+.agent-panel,.activity-panel {border-color:#263e47;box-shadow:none;}
+.screen-heading > span {font-size:12px;}
+.screen-panel > header h2 {font-size:13px;font-weight:500;letter-spacing:.01em;}
+.screen-footer {font-size:12px;}
+.screen-column .crop-legend li > span,.screen-column .detail-panel dt {font-size:12px;}
+.screen-column .environment-origin,.screen-column .admin-stage,.screen-column .environment-age {font-size:11px;line-height:1.65;color:#a0b8ad;}
+.screen-tools button:focus-visible,.screen-tools a:focus-visible {outline:2px solid #c5b67d;outline-offset:3px;}
 .screen-panel > header {
   display: flex;
   align-items: center;
@@ -2020,4 +2036,23 @@ ol {
   background-color: #10282f;
   border-color: #45616b;
   color: #e4eff0;
+}
+
+/* Side columns need enough room for both rows, including their gap. */
+@media (min-width: 1001px) {
+  .admin-screen {
+    grid-template-rows: auto auto auto minmax(470px, 1fr) 214px auto;
+  }
+  .screen-main {
+    min-height: 470px;
+  }
+}
+.detail-panel,
+.activity-panel {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.activity-panel {
+  overflow: auto;
 }

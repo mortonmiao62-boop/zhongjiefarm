@@ -215,7 +215,7 @@ export function buildCrops(
         (Math.floor(n / 8) - 2.5) * 0.88 + Math.cos(n * 9.1) * 0.035,
       );
       dummy.rotation.set(0, Math.sin(n * 12) * 0.2, 0);
-      const s = 0.84 + (Math.sin(n * 13.7) + 1) * 0.11;
+      const s = 0.78 + (Math.sin(n * 13.7) + 1) * 0.16;
       dummy.scale.set(s, s * (0.94 + (n % 3) * 0.055), s);
       dummy.updateMatrix();
       instances.setMatrixAt(

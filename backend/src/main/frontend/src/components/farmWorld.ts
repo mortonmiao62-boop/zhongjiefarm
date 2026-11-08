@@ -11,6 +11,7 @@ export interface SceneField {
   virtual?: boolean;
   badge?: string;
   accent?: string;
+  environment?: boolean;
   task?: string;
   position?: { x: number; z: number };
 }
@@ -109,7 +110,7 @@ export function createFarmWorld(
   });
   sun.shadow.normalBias = 0.05;
   sun.shadow.bias = -0.0002;
-  sun.shadow.radius = 3;
+  sun.shadow.radius = 4;
   scene.add(sun);
   const fill = new T.DirectionalLight("#dae9ff", 0.65);
   fill.position.set(16, 12, -16);
@@ -165,10 +166,25 @@ export function createFarmWorld(
   mesh(terrain, cube, "#d8bf91", 2.1, 0.26, -1, 0.8, 0.2, 20);
   // A working-scale farm is framed by a blue canal, trees, fence and a tool shed.
   mesh(terrain, cube, "#c7c6a0", 14.5, 0.14, 0, 2.4, 0.2, 24);
+  // Keep extra planting at the perimeter so field labels and clicks stay clear.
+  for (let n = 0; n < 26; n++) {
+    const grass = mesh(
+      terrain,
+      cone,
+      n % 2 ? "#8d9c63" : "#788e55",
+      -15.7 + (n % 2) * 0.4,
+      0.32,
+      -11 + n * 0.85,
+      0.12,
+      0.24 + (n % 3) * 0.06,
+      0.1,
+    );
+    grass.rotation.z = Math.sin(n * 3.1) * 0.2;
+  }
   const water = mesh(terrain, cube, "#69b9c5", 14.5, 0.27, 0, 1.85, 0.12, 24);
   water.material = new T.MeshStandardMaterial({
     color: "#69b9c5",
-    roughness: 0.26,
+    roughness: 0.34,
     metalness: 0.12,
   });
   const ripples: T.Mesh[] = [];
@@ -316,7 +332,11 @@ export function createFarmWorld(
     canvas.width = 512;
     canvas.height = 176;
     const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = field.virtual ? "#e6f2ed" : "#fff9e9";
+    ctx.fillStyle = field.environment
+      ? "#e3f5fc"
+      : field.virtual
+        ? "#e6f2ed"
+        : "#fff9e9";
     ctx.fillRect(0, 0, 512, 176);
     ctx.fillStyle = "#244b3c";
     ctx.font = 'bold 40px "Microsoft YaHei", sans-serif';
@@ -335,16 +355,17 @@ export function createFarmWorld(
             ? `规划预览 · ${previewCrop}`
             : field.virtual
               ? "示意预留地 · 待规划"
-              : `${field.fallow ? "休耕地" : field.crop}${field.warning ? " · 待关注" : ""}`,
+              : `${field.fallow ? "休耕地" : field.crop || "作物未登记"}${field.warning ? " · 待关注" : ""}`,
       256,
       122,
+      480,
     );
     const texture = new T.CanvasTexture(canvas);
     texture.colorSpace = T.SRGBColorSpace;
     textures.add(texture);
     mesh(parent, cube, "#a88a5e", 0, 1.03, 2.55, 0.1, 1.6, 0.1);
     const board = new T.Group();
-    board.position.set(0, 2.05, 2.55);
+    board.position.set(0, field.environment ? 3.15 : 2.05, 2.55);
     parent.add(board);
     signGroups.push(board);
     mesh(board, cube, "#b99c70", 0, 0, 0, 3.2, 1.1, 0.14);
@@ -360,6 +381,12 @@ export function createFarmWorld(
     surface.userData.key = field.key;
     board.add(surface);
     pickables.push(surface);
+    if (field.environment) {
+      // A map marker for the environment layer, not a physical sensor installation.
+      mesh(parent, cylinder, "#4baccb", 0, 1.65, 2.55, 0.045, 2.5, 0.045);
+      mesh(parent, sphere, "#7cdbef", -2.9, 1.7, -2.5, 0.32, 0.32, 0.32);
+      mesh(parent, cylinder, "#4baccb", -2.9, 1.05, -2.5, 0.04, 1.2, 0.04);
+    }
   }
   function clearPlots() {
     plotsGroup.traverse((o) => {
@@ -409,9 +436,9 @@ export function createFarmWorld(
       );
       soil.userData.key = f.key;
       pickables.push(soil);
-      const grains = new T.InstancedMesh(sphere, material("#baa17c"), 64);
+      const grains = new T.InstancedMesh(sphere, material("#baa17c"), 96);
       const grain = new T.Object3D();
-      for (let n = 0; n < 64; n++) {
+      for (let n = 0; n < 96; n++) {
         grain.position.set(
           Math.sin(n * 13.37) * 3.42,
           0.493,
@@ -420,6 +447,12 @@ export function createFarmWorld(
         grain.scale.set(0.025 + (n % 3) * 0.008, 0.008, 0.018);
         grain.updateMatrix();
         grains.setMatrixAt(n, grain.matrix);
+        grains.setColorAt(
+          n,
+          new T.Color(
+            n % 3 === 0 ? "#d9c7a2" : n % 3 === 1 ? "#ad9069" : "#baa17c",
+          ),
+        );
       }
       grains.receiveShadow = true;
       group.add(grains);
@@ -466,7 +499,7 @@ export function createFarmWorld(
       }
       const previewing =
         f.key === previewKey && !!previewCrop && (f.virtual || f.fallow);
-      if (previewing || (!f.virtual && !f.fallow))
+      if (previewing || (!f.virtual && !f.fallow && f.crop))
         buildCrops(
           group,
           previewing ? previewCrop : f.crop,

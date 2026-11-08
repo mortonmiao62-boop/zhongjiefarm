@@ -16,6 +16,7 @@ export interface Crop {
   cropName: string;
 }
 export interface Reading {
+  plotId?: number;
   weatherId?: number;
   dataSource?: string;
   sourceInfo?: string;
@@ -27,6 +28,8 @@ export interface Reading {
   rainfall: number | null;
 }
 export interface Warning {
+  dealTime?: string;
+  dealRemark?: string;
   environmentSource?: string;
   observedAt?: string;
   warnId: number;
@@ -70,6 +73,23 @@ export const useFarmStore = defineStore("farm", () => {
   }, 60000);
   onScopeDispose(() => clearInterval(freshnessTimer));
   const user = useUserStore();
+  const warningRefreshing = ref(false),
+    warningError = ref("");
+  async function refreshWarnings() {
+    const fid = user.farmer?.farmerId;
+    if (!fid || warningRefreshing.value) return;
+    warningRefreshing.value = true;
+    warningError.value = "";
+    try {
+      const rows = await http.get<Warning[]>(`/wxapi/warn/my/${fid}`);
+      if (user.farmer?.farmerId === fid) warnings.value = rows || [];
+    } catch (e) {
+      if (user.farmer?.farmerId === fid)
+        warningError.value = (e as Error).message;
+    } finally {
+      warningRefreshing.value = false;
+    }
+  }
   const plots = ref<Plot[]>([]),
     crops = ref<Crop[]>([]),
     warnings = ref<Warning[]>([]);
@@ -97,7 +117,7 @@ export const useFarmStore = defineStore("farm", () => {
   const pending = computed(() =>
     warnings.value.filter(
       (w) =>
-        w.dealFlag === 0 &&
+        w.dealFlag !== 3 &&
         (demo.value ||
           (w.environmentSource === "weather_api" &&
             w.warnKind.endsWith("（参考）") &&
@@ -108,7 +128,7 @@ export const useFarmStore = defineStore("farm", () => {
   );
   const unverifiedWarnings = computed(() =>
     warnings.value.filter(
-      (w) => w.dealFlag === 0 && !pending.value.includes(w),
+      (w) => w.dealFlag !== 3 && !pending.value.includes(w),
     ),
   );
   const area = computed(() =>
@@ -117,6 +137,36 @@ export const useFarmStore = defineStore("farm", () => {
   let requestVersion = 0;
   let loadVersion = 0;
   let loadedFarmerId: number | null | undefined;
+  let excludedCropIds = new Set<number>();
+  let refreshingPlots = false;
+  async function refreshPlots() {
+    const fid = user.farmer?.farmerId;
+    if (!fid || loading.value || refreshingPlots) return;
+    refreshingPlots = true;
+    try {
+      const fresh = await http.get<Plot[]>(`/wxapi/plot/my/${fid}`);
+      if (user.farmer?.farmerId !== fid) return;
+      const rows = (fresh || []).filter(
+        (p) =>
+          !(p.plotId === 5 && p.plotCode === "LP-WF-005") &&
+          !excludedCropIds.has(p.cropId),
+      );
+      if (JSON.stringify(rows) !== JSON.stringify(plots.value)) {
+        plots.value = rows;
+        if (!rows.some((p) => p.plotId === selectedId.value)) {
+          if (rows.length) await select(rows[0].plotId);
+          else {
+            selectedId.value = null;
+            readings.value = [];
+          }
+        } else if (selectedId.value != null) await select(selectedId.value);
+      }
+    } catch {
+      /* A failed background refresh retains the last confirmed field list. */
+    } finally {
+      refreshingPlots = false;
+    }
+  }
   function cropName(id: number) {
     return crops.value.find((c) => c.cropId === id)?.cropName || "未设置作物";
   }
@@ -144,9 +194,19 @@ export const useFarmStore = defineStore("farm", () => {
       return;
     }
     try {
+      if (!user.farmer?.showcase) {
+        try {
+          await http.post(`/web/ai/fields/${id}/weather`, {});
+        } catch (error) {
+          if (version === requestVersion)
+            readingError.value = (error as Error).message;
+        }
+      }
+      if (version !== requestVersion) return;
       const data = await http.get<Reading[]>(`/wxapi/sim/trend/${id}?days=1`);
       if (version === requestVersion)
         readings.value = (data || [])
+          .filter((row) => row.plotId == null || row.plotId === id)
           .slice()
           .sort(
             (a, b) =>
@@ -164,6 +224,7 @@ export const useFarmStore = defineStore("farm", () => {
     loading.value = true;
     error.value = "";
     if (loadedFarmerId !== fid) {
+      excludedCropIds = new Set();
       plots.value = [];
       crops.value = [];
       warnings.value = [];
@@ -200,12 +261,15 @@ export const useFarmStore = defineStore("farm", () => {
         if (version !== loadVersion) return;
         if (results[0].status === "rejected")
           throw new Error("地块数据加载失败");
-        plots.value = results[0].value || [];
+        plots.value = (results[0].value || []).filter(
+          (plot) => !(plot.plotId === 5 && plot.plotCode === "LP-WF-005"),
+        );
         if (results[1].status === "fulfilled") {
           const catalog = results[1].value || [];
           const excluded = new Set(
             catalog.filter((c) => /黄瓜/.test(c.cropName)).map((c) => c.cropId),
           );
+          excludedCropIds = excluded;
           plots.value = plots.value.filter(
             (plot) => !excluded.has(plot.cropId),
           );
@@ -254,5 +318,9 @@ export const useFarmStore = defineStore("farm", () => {
     cropName,
     select,
     load,
+    refreshWarnings,
+    refreshPlots,
+    warningRefreshing,
+    warningError,
   };
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useUserStore } from "./stores/user";
 import { useFarmStore } from "./stores/farm";
@@ -13,13 +13,55 @@ const route = useRoute(),
   farm = useFarmStore();
 const menuOpen = ref(false),
   logoutError = ref("");
+const reminders = ref<
+  { id: string; plotCode: string; plotId: number; dueAt: number }[]
+>([]);
+let noticeTimer: ReturnType<typeof setInterval> | undefined;
+let noticeVersion = 0;
+async function refreshNotices() {
+  const version = ++noticeVersion,
+    id = user.farmer?.farmerId;
+  if (!id) {
+    reminders.value = [];
+    return;
+  }
+  void farm.refreshWarnings();
+  void farm.refreshPlots();
+  try {
+    const rows = await http.get<typeof reminders.value>(
+      "/web/ai/runs/due-reminders",
+    );
+    if (version === noticeVersion && user.farmer?.farmerId === id)
+      reminders.value = rows || [];
+  } catch {
+    if (version === noticeVersion) reminders.value = [];
+  }
+}
+watch(
+  () => user.farmer?.farmerId,
+  () => {
+    reminders.value = [];
+    void refreshNotices();
+  },
+);
+onMounted(() => {
+  window.addEventListener('focus',refreshNotices);
+  void refreshNotices();
+  noticeTimer = setInterval(() => {
+    if (!document.hidden) void refreshNotices();
+  }, 30000);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('focus',refreshNotices);
+  noticeVersion++;
+  clearInterval(noticeTimer);
+});
 const initialLoading = computed(() => farm.loading && !farm.plots.length);
 const links = [
   { path: "/", label: "我的农田", icon: "grid" },
   { path: "/assistant", label: "农事助手", icon: "spark" },
   { path: "/data", label: "农田数据", icon: "temp" },
   { path: "/fields", label: "农事记录", icon: "leaf" },
-  { path: "/diagnose", label: "拍照问诊", icon: "camera" },
 ];
 const title = computed(
   () => links.find((l) => l.path === route.path)?.label || "种界",
@@ -72,9 +114,33 @@ async function logout() {
           :key="link.path"
           :to="link.path"
           :class="{ current: route.path === link.path }"
-          ><Icon :name="link.icon" /><span>{{ link.label }}</span></router-link
+          :aria-current="route.path === link.path ? 'page' : undefined"
+          ><Icon :name="link.icon" /><span>{{ link.label }}</span
+          ><small
+            v-if="link.path === '/data' && farm.pending.length"
+            class="nav-count"
+            :aria-label="farm.pending.length + '条天气提醒待复查'"
+            >{{ farm.pending.length }}</small
+          ><small
+            v-if="link.path === '/assistant' && reminders.length"
+            class="nav-count"
+            :aria-label="reminders.length + '项复查到期'"
+            >{{ reminders.length }}</small
+          ></router-link
         >
       </nav>
+      <details v-if="reminders.length" class="review-shortcut">
+        <summary>{{ reminders.length }} 项复查到期</summary>
+        <router-link
+          v-for="reminder in reminders"
+          :key="reminder.id"
+          :to="{
+            path: '/assistant',
+            query: { run: reminder.id, plot: String(reminder.plotId) },
+          }"
+          >{{ reminder.plotCode }} · 去复查 →</router-link
+        >
+      </details>
       <div class="account-area">
         <p v-if="logoutError" class="error" role="alert">{{ logoutError }}</p>
         <button class="account" @click="logout">
@@ -94,8 +160,8 @@ async function logout() {
             aria-label="打开导航"
             @click="menuOpen = !menuOpen"
           >
-            <Icon name="menu" /></button
-          ><b>{{ title }}</b>
+            <Icon name="menu" />
+          </button>
         </div>
         <router-link to="/fields" class="fields-shortcut">记农事 ↗</router-link>
       </header>
@@ -118,6 +184,38 @@ async function logout() {
   </div>
 </template>
 <style scoped>
+.nav-count {
+  margin-left: auto;
+  min-width: 20px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: #e4c784;
+  color: #244f42;
+  text-align: center;
+  font-size: 11px;
+}
+.review-shortcut a {
+  display: block;
+  color: inherit;
+  padding: 6px 0;
+}
+.review-shortcut summary {
+  cursor: pointer;
+}
+.review-shortcut {
+  margin: 12px 8px;
+  color: #e9d49e;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.topbar {
+  display: none;
+}
+@media (max-width: 760px) {
+  .topbar {
+    display: flex;
+  }
+}
 .main-nav {
   margin-top: 4px;
 }
@@ -141,7 +239,7 @@ async function logout() {
   width: 160px;
   max-width: 100%;
   height: auto;
-  filter: brightness(0) invert(1);
+  filter: url("./assets/brand/dark-brand.svg#dark-brand");
 }
 .main-nav > a {
   min-height: 46px;

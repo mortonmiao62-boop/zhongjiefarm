@@ -35,6 +35,14 @@ class AdminScreenServiceTest {
         assertEquals("unavailable",result.get("trendSource"));
         Map<?,?> agent=(Map<?,?>)result.get("agent");assertEquals(false,agent.get("available"));assertNull(agent.get("total"));
     }
+    @Test void unassignedAndOrphanedHistoricalPlotsStayOutOfTheUserFieldDashboard() {
+        jdbc.update("INSERT INTO farmer_user VALUES(7)");
+        jdbc.update("INSERT INTO crop_type VALUES(4,'番茄')");
+        jdbc.update("INSERT INTO land_plot VALUES(1,'用户番茄田',2,1,4,7,'壤土'),(2,'旧管理员新增空地',1,0,NULL,0,NULL),(3,'不存在的用户',1,0,NULL,99,NULL)");
+        Map<String,Object> result=service.snapshot();
+        assertEquals(1L,((Map<?,?>)result.get("stats")).get("plots"));
+        assertEquals(1,((List<?>)result.get("fields")).size());
+    }
     @Test void aggregatesOnlyVerifiedObservationsAndPreservesNullAndZero() {
         jdbc.update("INSERT INTO crop_type VALUES(4,'番茄')");
         jdbc.update("INSERT INTO land_plot VALUES(1,'番茄田',2,1,4,7,'壤土'),(2,'空地',3,0,NULL,7,NULL)");
@@ -55,6 +63,7 @@ class AdminScreenServiceTest {
     }
 
     @Test void scopeKeepsSceneCountsCropsAndSearchConsistent() {
+        jdbc.update("INSERT INTO farmer_user VALUES(7)");
         jdbc.update("INSERT INTO crop_type VALUES(1,'冬小麦'),(4,'番茄')");
         jdbc.update("INSERT INTO land_plot VALUES(1,'北区麦田',2,1,1,7,'壤土'),(2,'南区番茄',3,1,4,7,NULL),(3,'空地',1,0,NULL,7,NULL),(4,'编号_100%',1,1,4,7,NULL)");
         Map<String,Object> scoped=service.snapshot("wheat","北区");
@@ -66,5 +75,16 @@ class AdminScreenServiceTest {
         assertEquals(1L,((Map<?,?>)service.snapshot("all","_100%").get("stats")).get("plots"));
         assertEquals(0L,((Map<?,?>)service.snapshot("all","' OR 1=1 --").get("stats")).get("plots"));
         assertThrows(com.zhongjie.farm.common.BizException.class,()->service.snapshot("potato",""));
+    }
+    @Test void retiredDemoPlotDoesNotContributeToDashboardOrRecentRecords() {
+        jdbc.update("INSERT INTO farmer_user VALUES(7)");
+        jdbc.update("INSERT INTO crop_type VALUES(1,'冬小麦')");
+        jdbc.update("INSERT INTO land_plot VALUES(1,'LP-WF-001',2,1,1,7,'壤土'),(5,'LP-WF-005',3,1,1,7,'壤土')");
+        jdbc.update("INSERT INTO growth_record VALUES(1,1,'浇水',CURRENT_TIMESTAMP),(2,5,'浇水',CURRENT_TIMESTAMP)");
+        Map<String,Object> result=service.snapshot();
+        assertEquals(1L,((Map<?,?>)result.get("stats")).get("plots"));
+        assertEquals(1,((List<?>)result.get("fields")).size());
+        assertEquals(1,((List<?>)result.get("records")).size());
+        assertEquals(1L,((Map<?,?>)((List<?>)result.get("crops")).get(0)).get("plots"));
     }
 }

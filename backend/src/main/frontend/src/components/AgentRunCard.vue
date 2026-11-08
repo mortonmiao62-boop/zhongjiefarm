@@ -112,6 +112,12 @@ function pretty(text: string) {
 </script>
 <template>
   <article class="run-card">
+    <section v-if="run.contextNotice" class="error-banner" role="status">
+      {{ run.contextNotice
+      }}<button type="button" :disabled="busy" @click="emit('restore')">
+        读取最新资料重新提问
+      </button>
+    </section>
     <div class="run-heading">
       <span class="outlined-label" :data-status="run.status">{{
         statusName(run.status)
@@ -175,7 +181,7 @@ function pretty(text: string) {
     <PlantingRecommendations
       v-if="run.mode === 'planting'"
       :run="run"
-      :busy="busy"
+      :busy="busy || !!run.contextChanged"
       @saved="emit('saved', $event)"
       @cite="showEvidence"
     />
@@ -193,6 +199,133 @@ function pretty(text: string) {
         </li>
       </ul>
     </div>
+    <section v-if="run.plan" class="care-plan">
+      <span class="small-label">
+        {{
+          run.plan.purpose === "management"
+            ? "我的日常管理建议"
+            : "我的田间观察清单"
+        }}</span
+      >
+      <h3>{{ run.plan.title }}</h3>
+      <p v-if="run.status === 'awaiting_confirmation'" class="small-label">
+        保存建议后，仍需由你实际操作并记录。
+      </p>
+      <router-link
+        v-if="run.plotId != null"
+        class="text-link"
+        :to="{ path: '/', query: { plot: String(run.plotId) } }"
+        >回到这块田查看数据 →</router-link
+      >
+      <details :key="'plan-' + run.id" class="plan-details">
+        <summary>查看建议详情</summary>
+        <section v-if="run.plan.facts?.length">
+          <h4>已经知道的情况</h4>
+          <ul>
+            <li v-for="fact in run.plan.facts" :key="fact">{{ fact }}</li>
+          </ul>
+        </section>
+        <div v-if="run.plan.hypotheses.length">
+          <h4>待核实的可能原因</h4>
+          <ul>
+            <li v-for="s in run.plan.hypotheses" :key="s">{{ s }}</li>
+          </ul>
+        </div>
+        <div v-if="run.plan.missingInfo.length">
+          <h4>需要补充的信息</h4>
+          <ul>
+            <li v-for="s in run.plan.missingInfo" :key="s">{{ s }}</li>
+          </ul>
+        </div>
+        <p class="small-label">引用：{{ run.plan.evidenceIds.join(" · ") }}</p>
+      </details>
+      <section
+        v-if="run.plan.seekHelpIf && !actionable"
+        class="care-help-signals"
+      >
+        <h4>出现这些情况，请找当地农技人员</h4>
+        <p>{{ run.plan.seekHelpIf }}</p>
+      </section>
+      <template v-if="run.status === 'awaiting_confirmation'"
+        ><label class="plan-remark"
+          >给自己留个提醒（选填，最多 200 字）<textarea
+            v-model="remark"
+            maxlength="200"
+            rows="3"
+            :disabled="busy || savingCare || run.contextChanged"
+          />
+        </label>
+        <p class="small-label">
+          保存为自己的{{
+            run.plan.purpose === "management" ? "管理建议" : "观察清单"
+          }}，不会创建服务工单，也不代表已经执行农事。
+        </p>
+        <p v-if="careError" class="error-banner" role="alert">
+          {{ careError }}
+        </p>
+        <button
+          class="button primary"
+          :disabled="busy || savingCare"
+          @click="saveCare"
+        >
+          {{
+            savingCare
+              ? "正在保存…"
+              : run.plan.purpose === "management"
+                ? "保存我的管理建议"
+                : "保存我的观察清单"
+          }}
+        </button>
+        <details class="optional-assistance">
+          <summary>需要人工协助？（可选）</summary>
+          <p>
+            由管理员站内回复，不承诺上门或响应时限。紧急情况请联系当地农技人员。
+          </p>
+          <div class="plan-buttons">
+            <button
+              class="button primary"
+              :disabled="busy || !remark.trim() || run.contextChanged"
+              @click="emit('confirm', remark)"
+            >
+              {{ busy ? "正在处理…" : "提交站内人工协助请求" }}</button
+            ><button
+              class="button secondary"
+              :disabled="busy"
+              @click="emit('cancel')"
+            >
+              放弃草案
+            </button>
+          </div>
+        </details></template
+      >
+      <button
+        v-if="careFeedback.succeeded.value"
+        class="button save-success"
+        disabled
+      >
+        ✓ 已保存
+      </button>
+      <p v-if="run.careSavedAt" class="care-saved" role="status">
+        已保存到你的任务记录，未申请人工服务。{{ run.careNote }}
+      </p>
+      <div v-if="run.order" class="order-receipt" role="status">
+        <Icon name="check" :size="20" />
+        <div>
+          <b
+            >工单 #{{ run.order.orderId }} ·
+            {{ orderStatus(run.order.orderStatus) }}</b
+          >
+          <p>{{ run.order.remark }}</p>
+          <p v-if="run.order.dealRemark">
+            处理记录：{{ run.order.dealRemark }}
+          </p>
+          <small>创建成功不代表现场作业已完成。</small>
+        </div>
+        <button class="text-link" :disabled="busy" @click="emit('refresh')">
+          刷新状态
+        </button>
+      </div>
+    </section>
     <details
       v-if="run.answer && compactAnswer"
       :key="'answer-' + run.id"
@@ -357,132 +490,6 @@ function pretty(text: string) {
         >
       </details>
     </details>
-    <section v-if="run.plan" class="care-plan">
-      <span class="eyebrow"
-        >MY FIELD NOTES ·
-        {{
-          run.plan.purpose === "management"
-            ? "我的日常管理建议"
-            : "我的田间观察清单"
-        }}</span
-      >
-      <h3>{{ run.plan.title }}</h3>
-      <p>地块：{{ run.plotCode }} · 按步骤自己检查，有变化再补充记录。</p>
-      <router-link
-        v-if="run.plotId != null"
-        class="text-link"
-        :to="{ path: '/', query: { plot: String(run.plotId) } }"
-        >回到这块田查看数据 →</router-link
-      >
-      <details :key="'plan-' + run.id" class="plan-details">
-        <summary>查看建议详情</summary>
-        <section v-if="run.plan.facts?.length">
-          <h4>已经知道的情况</h4>
-          <ul>
-            <li v-for="fact in run.plan.facts" :key="fact">{{ fact }}</li>
-          </ul>
-        </section>
-        <div v-if="run.plan.hypotheses.length">
-          <h4>待核实的可能原因</h4>
-          <ul>
-            <li v-for="s in run.plan.hypotheses" :key="s">{{ s }}</li>
-          </ul>
-        </div>
-        <div v-if="run.plan.missingInfo.length">
-          <h4>需要补充的信息</h4>
-          <ul>
-            <li v-for="s in run.plan.missingInfo" :key="s">{{ s }}</li>
-          </ul>
-        </div>
-        <p class="small-label">引用：{{ run.plan.evidenceIds.join(" · ") }}</p>
-      </details>
-      <section
-        v-if="run.plan.seekHelpIf && !actionable"
-        class="care-help-signals"
-      >
-        <h4>出现这些情况，请找当地农技人员</h4>
-        <p>{{ run.plan.seekHelpIf }}</p>
-      </section>
-      <template v-if="run.status === 'awaiting_confirmation'"
-        ><label class="plan-remark"
-          >给自己留个提醒（选填，最多 200 字）<textarea
-            v-model="remark"
-            maxlength="200"
-            rows="3"
-            :disabled="busy"
-          />
-        </label>
-        <p class="small-label">
-          保存为自己的{{
-            run.plan.purpose === "management" ? "管理建议" : "观察清单"
-          }}，不会创建服务工单，也不代表已经执行农事。
-        </p>
-        <p v-if="careError" class="error-banner" role="alert">
-          {{ careError }}
-        </p>
-        <button
-          class="button primary"
-          :disabled="busy || savingCare"
-          @click="saveCare"
-        >
-          {{
-            savingCare
-              ? "正在保存…"
-              : run.plan.purpose === "management"
-                ? "保存我的管理建议"
-                : "保存我的观察清单"
-          }}
-        </button>
-        <details class="optional-assistance">
-          <summary>需要人工协助？（可选）</summary>
-          <p>
-            仅当平台有人受理时使用。提交请求不代表已安排人员，不影响自己记录与继续咨询。
-          </p>
-          <div class="plan-buttons">
-            <button
-              class="button primary"
-              :disabled="busy || !remark.trim()"
-              @click="emit('confirm', remark)"
-            >
-              {{ busy ? "正在处理…" : "确认并创建巡查工单" }}</button
-            ><button
-              class="button secondary"
-              :disabled="busy"
-              @click="emit('cancel')"
-            >
-              放弃草案
-            </button>
-          </div>
-        </details></template
-      >
-      <button
-        v-if="careFeedback.succeeded.value"
-        class="button save-success"
-        disabled
-      >
-        ✓ 已保存
-      </button>
-      <p v-if="run.careSavedAt" class="care-saved" role="status">
-        已保存到你的任务记录，未申请人工服务。{{ run.careNote }}
-      </p>
-      <div v-if="run.order" class="order-receipt" role="status">
-        <Icon name="check" :size="20" />
-        <div>
-          <b
-            >工单 #{{ run.order.orderId }} ·
-            {{ orderStatus(run.order.orderStatus) }}</b
-          >
-          <p>{{ run.order.remark }}</p>
-          <p v-if="run.order.dealRemark">
-            处理记录：{{ run.order.dealRemark }}
-          </p>
-          <small>创建成功不代表现场作业已完成。</small>
-        </div>
-        <button class="text-link" :disabled="busy" @click="emit('refresh')">
-          刷新状态
-        </button>
-      </div>
-    </section>
     <footer class="run-meta">
       <span v-if="run.usageAvailable"
         >文本 Token：输入 {{ run.inputTokens }} / 输出 {{ run.outputTokens }} ·

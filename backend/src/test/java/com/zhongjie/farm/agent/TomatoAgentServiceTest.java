@@ -71,19 +71,19 @@ class TomatoAgentServiceTest {
         weather=mock(SimWeatherService.class);when(weather.fetchByPlotId(1L,200)).thenReturn(Collections.emptyList());set(agent,"weather",weather);
         orders=mock(ServiceOrderService.class);set(agent,"orders",orders);
         orderMapper=mock(ServiceOrderMapper.class);set(agent,"orderMapper",orderMapper);
-        when(orders.submit(eq(7L),eq(1L),eq("田间巡查"),anyString())).thenAnswer(inv -> {
+        when(orders.submit(eq(7L),eq(1L),eq("人工协助"),anyString())).thenAnswer(inv -> {
             jdbc.update("INSERT INTO test_orders(farmer_id,plot_id,remark) VALUES(7,1,?)",(String)inv.getArgument(3));
             return jdbc.queryForObject("SELECT MAX(id) FROM test_orders",Long.class);
         });
         when(orderMapper.selectById(anyLong())).thenAnswer(inv -> jdbc.query("SELECT * FROM test_orders WHERE id=?", (rs,n)-> {
-            ServiceOrder o=new ServiceOrder();o.setOrderId(rs.getLong("id"));o.setFarmerId(rs.getLong("farmer_id"));o.setPlotId(rs.getLong("plot_id"));o.setRemark(rs.getString("remark"));o.setOrderStatus(0);o.setServiceType("田间巡查");return o;
+            ServiceOrder o=new ServiceOrder();o.setOrderId(rs.getLong("id"));o.setFarmerId(rs.getLong("farmer_id"));o.setPlotId(rs.getLong("plot_id"));o.setRemark(rs.getString("remark"));o.setOrderStatus(0);o.setServiceType("人工协助");return o;
         },(Long)inv.getArgument(0)).stream().findFirst().orElse(null));
     }
     @AfterEach void cleanup() { agent.stop(); jdbc.execute("SET DB_CLOSE_DELAY 0"); }
     void set(Object target,String field,Object value) { ReflectionTestUtils.setField(target,field,value); }
     AgentRun draft() {
         AgentRun r=new AgentRun();r.id=UUID.randomUUID().toString();r.farmerId=7L;r.plotId=1L;r.cropId=4L;r.status="awaiting_confirmation";
-        r.createdAt=r.updatedAt=System.currentTimeMillis();r.plan=new AgentRun.Plan();r.plan.remark="查看叶背和根区水分";store.insert(r);return r;
+        r.createdAt=r.updatedAt=System.currentTimeMillis();r.plan=new AgentRun.Plan();r.plan.remark="查看叶背和根区水分";r.contextFingerprint=AdviceContext.fingerprint(plots.fetchById(1L),Collections.emptyList());store.insert(r);return r;
     }
     TomatoAgentService.Confirmation confirmation() { TomatoAgentService.Confirmation c=new TomatoAgentService.Confirmation();c.revision=1;c.remark="核实黄叶部位，记录土壤湿润情况";return c; }
     TomatoAgentService.Request request() { TomatoAgentService.Request r=new TomatoAgentService.Request();r.plotId=1L;r.question="番茄黄叶，请安排巡查";return r; }

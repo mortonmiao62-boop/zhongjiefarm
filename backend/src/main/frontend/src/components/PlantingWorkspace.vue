@@ -427,7 +427,12 @@ onBeforeUnmount(() => {
         >
           规划记录
         </button>
-        <button class="button secondary" :disabled="working" @click="reset">
+        <button
+          v-if="current"
+          class="button secondary"
+          :disabled="working"
+          @click="reset"
+        >
           新建规划</button
         ><router-link class="text-link" to="/">返回农场 ↗</router-link>
       </div>
@@ -441,8 +446,23 @@ onBeforeUnmount(() => {
       >
         <span>2</span>比较与预览
       </li>
-      <li :class="{ active: !editing && current?.status === 'planting_saved' }">
-        <span>3</span>确认保存
+      <li
+        :class="{
+          active:
+            !editing &&
+            current?.status === 'planting_saved' &&
+            !current.planting?.startedAt,
+          done: !!current?.planting?.startedAt,
+        }"
+      >
+        <span>3</span
+        >{{ current?.status === "planting_saved" ? "已保存规划" : "保存规划" }}
+      </li>
+      <li
+        v-if="target !== 'virtual' || current?.plotId != null"
+        :class="{ active: !editing && !!current?.planting?.startedAt }"
+      >
+        <span>4</span>{{ current?.planting?.startedAt ? "已播种" : "实际播种" }}
       </li>
     </ol>
     <div class="agent-layout agent-v1 planting-layout">
@@ -500,8 +520,11 @@ onBeforeUnmount(() => {
                 min="0.0001"
                 max="1000000"
                 step="0.0001"
-                :disabled="working"
-            /></label>
+                :disabled="working || target !== 'virtual'"
+              /><small
+                >真实田块按整块登记面积规划；仅比较番茄、小麦、玉米。</small
+              ></label
+            >
           </div>
           <label class="plan-remark"
             >比较重点<textarea
@@ -531,6 +554,10 @@ onBeforeUnmount(() => {
             @saved="saved"
             @cancel="cancel"
             @answer="answerQuestions"
+            @restore="
+              editing = true;
+              targetChanged();
+            "
           />
           <div v-if="!isRunning(current)" class="planning-refine">
             <button class="button secondary" @click="editing = !editing">

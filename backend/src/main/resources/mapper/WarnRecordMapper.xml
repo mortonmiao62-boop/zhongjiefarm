@@ -46,7 +46,7 @@
 
     <select id="selectUnhandledCount" resultType="int">
         SELECT COUNT(*) FROM warn_record w JOIN sim_weather s ON s.weather_id=w.weather_id
-        WHERE w.deal_flag = 0 AND s.data_source='weather_api' AND w.warn_kind LIKE '%（参考）'
+        WHERE w.deal_flag != 3 AND s.data_source='weather_api' AND w.warn_kind LIKE '%（参考）'
         AND s.sim_time BETWEEN TIMESTAMPADD(HOUR,-3,CURRENT_TIMESTAMP) AND TIMESTAMPADD(MINUTE,5,CURRENT_TIMESTAMP)
         AND w.plot_id IN
         <foreach collection="plotIdArr" item="pid" open="(" separator="," close=")">

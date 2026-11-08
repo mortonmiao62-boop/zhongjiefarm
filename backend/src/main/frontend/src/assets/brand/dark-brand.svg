@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <filter id="dark-brand" color-interpolation-filters="sRGB">
+    <feColorMatrix type="saturate" values="0"/>
+    <feComponentTransfer>
+      <feFuncR type="discrete" tableValues=".98 .84 .84"/>
+      <feFuncG type="discrete" tableValues=".96 .70 .70"/>
+      <feFuncB type="discrete" tableValues=".91 .43 .43"/>
+    </feComponentTransfer>
+  </filter>
+</svg>

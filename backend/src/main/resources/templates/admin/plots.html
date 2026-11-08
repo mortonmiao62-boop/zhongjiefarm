@@ -1,102 +1,29 @@
 <div class="admin-card">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <input class="form-control" style="width:260px" id="aplotKw" placeholder="🔍 搜索地块编号..." onkeyup="load(1)">
-        <button class="btn-ad" onclick="addPlot()"><i class="bi bi-plus-lg me-1"></i>新增地块</button>
-    </div>
-    <div class="table-responsive">
-        <table class="table ad-table align-middle">
-            <thead><tr><th>编号</th><th>面积(亩)</th><th>用户ID</th><th>作物ID</th><th>土壤</th><th>状态</th><th>时间</th><th style="width:120px">操作</th></tr></thead>
-            <tbody id="aplotTbody"></tbody>
-        </table>
-    </div>
-    <div class="ad-pager mt-2" id="aplotPager"></div>
+  <div class="admin-list-toolbar">
+    <label class="admin-search"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" id="aplotKw" aria-label="搜索地块" placeholder="搜索地块名称或编号"></label>
+    <small class="text-muted">田块由用户登记；未关联用户的历史田块可在此清理。</small>
+  </div>
+  <p id="plotMessage" class="small" role="status"></p>
+  <div class="table-responsive"><table class="table ad-table align-middle plot-table">
+    <thead><tr><th>地块</th><th>面积</th><th>所属用户</th><th>作物</th><th>土壤</th><th>状态</th><th>登记时间</th><th>操作</th></tr></thead>
+    <tbody id="aplotTbody"></tbody>
+  </table></div>
+  <div class="ad-pager mt-2" id="aplotPager"></div>
 </div>
-<div class="modal fade" id="plotModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content" style="border-radius:18px;border:none">
-    <div class="modal-header border-0 pb-0"><h6 class="modal-title fw-bold" style="color:#16a34a"><i class="bi bi-geo-alt me-1"></i>地块信息</h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
-    <div class="modal-body ad-form" id="plotModalBody"></div>
-    <div class="modal-footer border-0"><button class="btn-ad-ghost" data-bs-dismiss="modal">取消</button><button class="btn-ad" id="plotSaveBtn">保存</button></div>
+<div class="modal fade" id="plotModal" tabindex="-1" aria-labelledby="plotModalTitle"><div class="modal-dialog modal-lg modal-dialog-centered"><div class="modal-content" style="border-radius:18px;border:none">
+  <div class="modal-header border-0"><h6 class="modal-title fw-bold" id="plotModalTitle">核对田块位置</h6><button class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button></div>
+  <form id="plotEditForm">
+    <div class="modal-body ad-form">
+      <p id="plotIdentity" class="small"></p>
+      <div class="row g-2"><label class="col-sm-6 mb-2">经度<input class="form-control" id="plotLng" type="number" step="any" min="-180" max="180" required></label><label class="col-sm-6 mb-2">纬度<input class="form-control" id="plotLat" type="number" step="any" min="-90" max="90" required></label></div>
+      <div class="plot-location-search"><input class="form-control" id="placeQuery" aria-label="搜索地区或城市" placeholder="城市或地区，例如：潍坊"><button class="btn-ad" type="button" id="placeSearch">搜索地点</button><button class="btn-ad-ghost" type="button" id="locateHere">当前位置</button></div>
+      <p id="locationMessage" class="small" role="status"></p>
+      <div id="placeResults" class="place-results"></div>
+      <div id="plotMap" class="plot-map"></div>
+      <small class="text-muted">搜索结果为地区中心点，需核对实际农田坐标；当前位置仅在你位于田间时适用。</small>
+      <small class="d-block text-muted">地点搜索：<a href="https://open-meteo.com/en/docs/geocoding-api" target="_blank" rel="noopener">Open-Meteo / GeoNames</a></small>
+    </div>
+    <div class="modal-footer border-0"><button type="button" class="btn-ad-ghost" data-bs-dismiss="modal">取消</button><button type="submit" class="btn-ad" id="plotSaveBtn">保存位置</button></div>
+  </form>
 </div></div></div>
-<script>
-    // 高德地图安全密钥：如需，填入高德控制台该应用下的「安全密钥」
-    window._AMapSecurityConfig = { securityJsCode: '' };
-</script>
-<script src="https://webapi.amap.com/maps?v=2.0&key=323fa843fad284752ae4aa1e0b1f6963"></script>
-<script>
-var cur=1,editPid=null;
-function load(p){
-    cur=p||1;
-    var kw=document.getElementById('aplotKw').value;
-    fetch('/web/plot/page?pageNum='+cur+'&pageSize=10&plotCode='+encodeURIComponent(kw)).then(r=>r.json()).then(d=>{
-        if(d.code!==200)return;
-        var rows='';
-        d.farmData.forEach(function(c){
-            rows+='<tr><td class="fw-semibold">'+c.plotCode+'</td><td>'+c.plotArea+'</td><td>'+c.farmerId+'</td><td>'+(c.cropId||'-')+'</td><td>'+(c.soilType||'-')+'</td><td>'+(c.plotStatus===1?'<span class="fj-badge fj-badge-green">种植中</span>':'<span class="fj-badge fj-badge-gray">休耕</span>')+'</td><td>'+(c.createTime?c.createTime.substring(0,10):'-')+'</td><td><button class="btn-ad-ghost btn-sm me-1" onclick="editPlot('+c.plotId+')">编辑</button><button class="btn-ad-danger btn-sm" onclick="delPlot('+c.plotId+')">删除</button></td></tr>';
-        });
-        document.getElementById('aplotTbody').innerHTML=rows||'<tr><td colspan=8 class="text-center text-muted py-4">暂无数据</td></tr>';
-        var pages=Math.ceil((d.total||0)/10)||1;
-        var ph='';for(var i=1;i<=pages;i++)ph+='<button class="'+(i===cur?'on':'')+'" onclick="load('+i+')">'+i+'</button>';
-        document.getElementById('aplotPager').innerHTML=ph;
-    });
-}
-function pField(label,val,n,type){return'<div class="col-4 mb-2"><label class="form-label small mb-1">'+label+'</label><input class="form-control form-control-sm" id="pf'+n+'" value="'+val+'"'+(type?' type='+type:'')+'></div>'}
-function plotForm(a,b,c,d,e,f,g,img){
-    return'<div class="row g-2">'+pField('地块编号',a||'',0)+pField('面积(亩)',b||'',1,'number')+pField('用户ID(0=空闲)',c||'0',2,'number')+pField('作物ID(可选)',d||'',3,'number')+pField('经度',e||'',4)+pField('纬度',f||'',5)+'<div class="col-4 mb-2"><label class="form-label small mb-1">土壤类型</label><select class="form-select form-select-sm" id="pf6"><option>壤土</option><option>沙土</option><option>黏土</option><option>黑土</option></select></div>'+pField('地块图片URL',img||'',7)+'</div><div class="mb-2"><label class="form-label small mb-1">或本地上传</label><input type="file" class="form-control form-control-sm" accept="image/*" onchange="uploadFile(this)"></div><div class="mb-2"><div class="d-flex gap-2 mb-2"><input class="form-control form-control-sm" id="mapSearch" placeholder="🔍 搜索地区/地名，如：潍坊、寒亭"><button type="button" class="btn-ad btn-sm" onclick="mapSearch()">定位</button></div><div id="plotMap" style="width:100%;height:260px;border-radius:10px;overflow:hidden"></div><small class="text-muted">在地图上点击即可选取坐标，自动回填经度/纬度。</small></div>';
-}
-function addPlot(){editPid=null;document.getElementById('plotModalBody').innerHTML=plotForm('','','','','','','');new bootstrap.Modal('#plotModal').show()}
-function editPlot(id){
-    fetch('/web/plot/'+id).then(r=>r.json()).then(d=>{
-        if(d.code!==200)return;var c=d.farmData;editPid=id;
-        document.getElementById('plotModalBody').innerHTML=plotForm(c.plotCode,c.plotArea,c.farmerId,c.cropId||'',c.plotLng||'',c.plotLat||'',c.plotImage||'');
-        if(c.soilType)document.getElementById('pf6').value=c.soilType;
-        new bootstrap.Modal('#plotModal').show();
-    });
-}
-function pfv(n){return document.getElementById('pf'+n).value}
-function uploadFile(input){var f=input.files[0];if(!f)return;var fd=new FormData();fd.append('file',f);fetch('/web/upload/image',{method:'POST',body:fd}).then(r=>r.json()).then(function(d){if(d&&d.code===200){document.getElementById('pf7').value=d.farmData;alert('上传成功')}else{alert(d?d.msg:'失败')}}).catch(function(){alert('上传失败')})}
-function delPlot(id){if(confirm('确认删除？'))fetch('/web/plot/remove/'+id,{method:'DELETE'}).then(r=>r.json()).then(d=>{if(d.code===200){load(cur);alert('已删除')}else alert(d.msg)})}
-document.getElementById('plotSaveBtn').onclick=function(){
-    var d={plotCode:pfv(0),plotArea:parseFloat(pfv(1)),farmerId:parseInt(pfv(2)),cropId:pfv(3)?parseInt(pfv(3)):null,plotLng:pfv(4)?parseFloat(pfv(4)):null,plotLat:pfv(5)?parseFloat(pfv(5)):null,soilType:document.getElementById('pf6').value,plotImage:pfv(7)};
-    var url=editPid?'/web/plot/modify':'/web/plot/add';
-    if(editPid)d.plotId=editPid;
-    fetch(url,{method:editPid?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.json()).then(x=>{
-        if(x.code===200){bootstrap.Modal.getInstance('#plotModal').hide();load(cur);alert(editPid?'已更新':'新增成功')}else alert(x.msg);
-    });
-};
-/* === 高德地图选点 === */
-var amap=null,amapMarker=null,amapSearch=null;
-function initMap(lng,lat){
-    var center=(lng&&lat)?[lng,lat]:[119.16,36.71];
-    amap=new AMap.Map('plotMap',{zoom:(lng&&lat)?14:8,center:center});
-    if(lng&&lat)setMarker(lng,lat);
-    amap.on('click',function(e){setMarker(e.lnglat.getLng(),e.lnglat.getLat())});
-    AMap.plugin('AMap.PlaceSearch',function(){amapSearch=new AMap.PlaceSearch({city:'山东'});});
-}
-function setMarker(lng,lat){
-    document.getElementById('pf4').value=Number(lng).toFixed(6);
-    document.getElementById('pf5').value=Number(lat).toFixed(6);
-    if(amapMarker)amap.remove(amapMarker);
-    amapMarker=new AMap.Marker({position:[lng,lat]});
-    amap.add(amapMarker);
-}
-function mapSearch(){
-    var kw=document.getElementById('mapSearch').value.trim();
-    if(!kw){alert('请输入地区或地名');return;}
-    if(!amapSearch){alert('地图正在加载，请稍候再试');return;}
-    amapSearch.search(kw,function(status,result){
-        if(status==='complete'&&result.poiList&&result.poiList.pois&&result.poiList.pois.length){
-            var p=result.poiList.pois[0];
-            amap.setZoomAndCenter(14,[p.location.lng,p.location.lat]);
-            setMarker(p.location.lng,p.location.lat);
-        }else{alert('未找到该地点');}
-    });
-}
-document.getElementById('plotModal').addEventListener('shown.bs.modal',function(){
-    var lng=parseFloat(document.getElementById('pf4').value)||null;
-    var lat=parseFloat(document.getElementById('pf5').value)||null;
-    setTimeout(function(){
-        if(amap){amap.destroy();amap=null;amapMarker=null;amapSearch=null;}
-        if(window.AMap)initMap(lng,lat);
-    },80);
-});
-load(1);
-</script>
+<script src="/js/admin-plots.js"></script>

@@ -101,6 +101,7 @@ public class TomatoAgentService {
         run.hasImage = review ? !request.photos.isEmpty() : request.imageBase64 != null && !request.imageBase64.isEmpty();
         if(review) run.changes.add("新增现场自报记录；未检查项目不会被当作正常");
         run.createdAt = run.updatedAt = System.currentTimeMillis();
+        if(plot!=null)run.contextFingerprint=AdviceContext.fingerprint(plot,growth.byPlot(plot.getPlotId()));
         try {
             if(review) for(AgentRun.PhotoInput photo:request.photos) run.feedback.photos.add(photoStore.save(photo));
             if(review)store.insertReview(run,previous.id);else store.insert(run);
@@ -116,6 +117,11 @@ public class TomatoAgentService {
     }
     public AgentRun get(String id, Long farmerId) {
         AgentRun run = store.get(id, farmerId);
+        if(run.plotId!=null) {
+            LandPlot plot=null;
+            try {plot=plots.fetchById(run.plotId);}catch(BizException missing){if(missing.getErrCode()!=404)throw missing;}
+            AdviceContext.inspect(run,plot,plot==null?Collections.emptyList():growth.byPlot(run.plotId));
+        }
         if (running(run) && !active.contains(id)) {
             return store.locked(id, farmerId, stale -> {
                 if (running(stale) && !active.contains(id)) {
@@ -128,6 +134,10 @@ public class TomatoAgentService {
     }
     public List<AgentRun> recent(Long fid) {
         return store.recent(fid).stream().map(r -> get(r.id, fid)).collect(Collectors.toList());
+    }
+    public List<String> deleteHistory(String id,Long fid) {
+        get(id,fid);
+        return store.deleteBranch(id,fid);
     }
     public AgentRun cancel(String id, Long fid) {
         AgentRun r = get(id, fid);
@@ -145,10 +155,11 @@ public class TomatoAgentService {
             if (System.currentTimeMillis() - run.createdAt > 24 * 60 * 60 * 1000L) throw new BizException(409, "草案已超过 24 小时，请重新分析当前情况");
             if (request == null || request.revision != run.plan.revision) throw new BizException(409, "草案版本已变化，请刷新后确认");
             LandPlot plot = ownPlot(run.plotId, fid);
+            AdviceContext.requireCurrent(run,plot,growth.byPlot(run.plotId));
             if (!Objects.equals(plot.getCropId(), run.cropId)) throw new BizException(409, "地块作物已变化，请重新分析");
             String remark = request.remark == null ? run.plan.remark : request.remark.trim();
             if (remark == null || remark.isEmpty() || remark.length() > 200) throw BizException.wrongParam("巡查备注需为 1～200 字");
-            Long orderId = orders.submit(fid, run.plotId, "田间巡查", remark);
+            Long orderId = orders.submit(fid, run.plotId, "人工协助", remark);
             ServiceOrder saved = orderMapper.selectById(orderId);
             if (saved == null || !fid.equals(saved.getFarmerId()) || !run.plotId.equals(saved.getPlotId()))
                 throw new IllegalStateException("工单写入核验失败，事务已回滚");
@@ -166,6 +177,7 @@ public class TomatoAgentService {
                 throw new BizException(409, "请刷新后保存当前观察清单");
             LandPlot plot = ownPlot(run.plotId, fid);
             if (!Objects.equals(plot.getCropId(), run.cropId)) throw new BizException(409, "地块作物已变化，请重新分析");
+            AdviceContext.requireCurrent(run,plot,growth.byPlot(run.plotId));
             if (request.remark != null && request.remark.length() > 200) throw BizException.wrongParam("自用备注最多200字");
             run.careNote = request.remark == null ? "" : request.remark.trim();
             run.careSavedAt = System.currentTimeMillis();
@@ -253,7 +265,7 @@ public class TomatoAgentService {
             run.status = "running"; store.save(run);
             if ("planting".equals(run.mode)) { plantingAdvisor.analyze(run, () -> check(run, deadline)); return; }
             List<Object> messages = new ArrayList<>();
-            messages.add(message("system", SYSTEM));
+            messages.add(message("system", SYSTEM + (run.hasImage && !"review".equals(run.mode) ? "\n拍照提问的最终回答按三个小标题组织：照片里看到什么、先检查什么、还需要补充什么。只描述可见线索，明确区分田块记录与图片观察。" : "")));
             addHistory(messages, run);
             messages.add(message("user", "当前地块 " + run.plotCode + "，登记作物 " + run.cropName + "。问题：" + run.question + "；本轮补充回答（用户自报）：" + encode(run.answers)));
             Object context = step(run, "get_plot_context", "查看我的地块与已填写的农事记录", () -> context(run));

@@ -88,6 +88,8 @@ const stage = ref<HTMLElement>(),
   menu = ref<HTMLDialogElement>(),
   notice = ref("");
 const metric = ref<"temperature" | "humidity">("temperature");
+const allFields = ref<Field[]>([]);
+const sceneLayer = ref<"overview" | "environment">("overview");
 const detailPanel = ref<HTMLElement>();
 const cropChoice = ref("all"),
   searchDraft = ref(""),
@@ -115,14 +117,16 @@ const filteredAlerts = computed(
       (a) =>
         alertState.value === "all" ||
         (alertState.value === "processed"
-          ? a.state === "processed"
-          : a.state !== "processed"),
+          ? a.state === "resolved"
+          : a.state !== "resolved"),
     ) || [],
 );
 const stateLabels: Record<string, string> = {
   waiting: "待核实",
-  contacted: "已联系",
-  processed: "已处理",
+  contacted: "已跟进",
+  review: "待复查",
+  resolved: "天气提醒已解除",
+  processed: "已跟进（历史）",
 };
 let disposed = false,
   request = 0,
@@ -132,24 +136,32 @@ let disposed = false,
   sceneKey = "";
 const palette = ["#62d8b0", "#dbbb75", "#69afd0", "#9ba6d6", "#b4ce86"];
 const pages = computed(() =>
-  Math.max(1, Math.ceil((data.value?.fields.length || 0) / 6)),
+  Math.max(1, Math.ceil(allFields.value.length / 6)),
 );
-const visibleFields = computed(
-  () => data.value?.fields.slice(page.value * 6, page.value * 6 + 6) || [],
+const visibleFields = computed(() =>
+  allFields.value.slice(page.value * 6, page.value * 6 + 6),
 );
 const selected = computed(() =>
-  data.value?.fields.find((f) => f.id === selectedId.value),
+  allFields.value.find((f) => f.id === selectedId.value),
 );
 const sceneFields = computed<SceneField[]>(() =>
   visibleFields.value.map((f, i) => ({
     key: f.id,
     name: f.name,
-    crop: f.cropName || "未登记",
+    crop: f.cropName || "",
     fallow: f.status !== 1,
+    environment: sceneLayer.value === "environment",
+    accent: sceneLayer.value === "environment" ? "#72b8cb" : undefined,
+    badge:
+      sceneLayer.value === "environment"
+        ? f.environment && f.environment.dataSource !== "unavailable"
+          ? `${number(f.environment.temperature, 1)}°C · ${number(f.environment.humidity)}% · ${f.environment.dataSource === "simulated" ? "模拟" : "天气参考"}`
+          : "暂无可用环境记录"
+        : undefined,
     warning: !!data.value?.alerts.some(
       (a) =>
         a.plotId === f.id &&
-        a.state !== "processed" &&
+        a.state !== "resolved" &&
         clock.value - new Date(a.time).getTime() <= 10800000,
     ),
     position: { x: (i % 3) * 8.3 - 8.3, z: Math.floor(i / 3) * 8.3 - 4.7 },
@@ -264,14 +276,10 @@ const segments = computed(() => {
 const management = [
   ["grid", "地块管理", "plots"],
   ["leaf", "作物目录", "crops"],
-  ["user", "农户管理", "users"],
+  ["user", "用户管理", "users"],
   ["clock", "预警记录", "warns"],
-  ["book", "农事工单", "orders"],
-  ["pin", "认养审批", "adopts"],
-  ["spark", "种植方案", "plans"],
+  ["book", "人工协助", "orders"],
   ["book", "农事记录", "growths"],
-  ["sun", "线下活动", "activities"],
-  ["book", "科普文章", "articles"],
 ];
 function number(value: number | null | undefined, digits = 0) {
   return value == null
@@ -312,7 +320,7 @@ function choose(id: number) {
   world.value?.select(id, true);
 }
 function focusAlert(id: number) {
-  const index = data.value?.fields.findIndex((f) => f.id === id) ?? -1;
+  const index = allFields.value.findIndex((f) => f.id === id);
   if (index < 0) {
     notice.value = "田块不在已载入范围，请打开地块管理";
     return;
@@ -374,19 +382,37 @@ async function load() {
   if (requestedScope.crop !== "all") params.set("crop", requestedScope.crop);
   if (requestedScope.query) params.set("q", requestedScope.query);
   try {
-    const response = await fetch(
-      "/web/admin/screen" + (params.size ? "?" + params.toString() : ""),
-      {
-        signal: activeController.signal,
-        cache: "no-store",
-      },
-    );
+    const requests = [
+      fetch(
+        "/web/admin/screen" + (params.size ? "?" + params.toString() : ""),
+        {
+          signal: activeController.signal,
+          cache: "no-store",
+        },
+      ),
+    ];
+    if (params.size)
+      requests.push(
+        fetch("/web/admin/screen", {
+          signal: activeController.signal,
+          cache: "no-store",
+        }),
+      );
+    const responses = await Promise.all(requests);
+    const response = responses[0];
     if (version !== request || disposed) return;
     if (response.status === 401 || response.status === 403) {
       location.assign("/admin/login");
       return;
     }
     const result = await response.json();
+    let sceneSnapshot: Snapshot | undefined;
+    if (responses[1]) {
+      const full = await responses[1].json();
+      if (!responses[1].ok || full.code !== 200)
+        throw new Error("完整场景读取失败");
+      sceneSnapshot = full.farmData;
+    }
     if (result.code === 401) {
       location.assign("/admin/login");
       return;
@@ -396,12 +422,20 @@ async function load() {
     if (version !== request || disposed) return;
     const next: Snapshot = result.farmData;
     next.scope = next.scope || requestedScope;
-    if (JSON.stringify(next.scope) !== JSON.stringify(data.value?.scope))
-      page.value = 0;
+    const scopeChanged =
+      JSON.stringify(next.scope) !== JSON.stringify(data.value?.scope);
+    allFields.value = sceneSnapshot?.fields || next.fields;
     data.value = next;
     page.value = Math.min(page.value, pages.value - 1);
-    if (!data.value?.fields.some((f) => f.id === selectedId.value))
-      selectedId.value = data.value?.fields[0]?.id;
+    if (scopeChanged && params.size && next.fields.length) {
+      const id = next.fields[0]!.id;
+      page.value = Math.floor(
+        allFields.value.findIndex((f) => f.id === id) / 6,
+      );
+      await nextTick();
+      if (version === request && !disposed) choose(id);
+    } else if (!allFields.value.some((f) => f.id === selectedId.value))
+      selectedId.value = allFields.value[0]?.id;
   } catch {
     if (version === request && !disposed)
       error.value = data.value
@@ -487,6 +521,7 @@ onBeforeUnmount(() => {
             hour12: false,
           }).format(clock)
         }}</time
+        ><a class="screen-back" href="/admin/plots">返回管理后台</a
         ><button @click="menu?.showModal()">
           <Icon name="menu" :size="16" />管理功能</button
         ><button @click="fullscreen" :aria-pressed="full">
@@ -528,7 +563,11 @@ onBeforeUnmount(() => {
       </button>
       <span class="scope-caption"
         >{{ loading ? "读取范围…" : scopeText
-        }}<small>田块统计与环境同步筛选</small></span
+        }}<small>{{
+          data && !data.fields.length && allFields.length
+            ? "当前范围没有匹配田块，保留完整场景"
+            : "筛选后聚焦田块，保留完整场景"
+        }}</small></span
       >
     </form>
     <div v-if="error || notice" class="screen-notice" role="status">
@@ -652,7 +691,7 @@ onBeforeUnmount(() => {
               重试
             </button>
           </div>
-          <div v-if="data && !data.fields.length" class="scene-state">
+          <div v-if="data && !allFields.length" class="scene-state">
             {{
               activeCrop !== "all" || activeQuery
                 ? "当前范围没有匹配田块"
@@ -683,10 +722,16 @@ onBeforeUnmount(() => {
             ><button
               @click="
                 orbit = false;
+                sceneLayer = 'overview';
                 world?.overview();
               "
             >
               全景</button
+            ><button
+              @click="sceneLayer = 'environment'"
+              :aria-pressed="sceneLayer === 'environment'"
+            >
+              环境</button
             ><button @click="orbit = !orbit" :aria-pressed="orbit">环绕</button>
           </div>
         </div>
@@ -727,7 +772,7 @@ onBeforeUnmount(() => {
             <span>近7天 · 天气参考</span
             ><select v-model="alertState" aria-label="提醒处理状态">
               <option value="active">待跟进</option>
-              <option value="processed">已处理</option>
+              <option value="processed">天气提醒已解除</option>
               <option value="all">全部</option>
             </select>
           </div>
@@ -937,7 +982,6 @@ onBeforeUnmount(() => {
       <section class="screen-panel activity-panel">
         <header>
           <h2>近期农事</h2>
-          <a href="/admin/growths">记录 ↗</a>
         </header>
         <ol>
           <li v-for="record in data?.records.slice(0, 4)" :key="record.id">

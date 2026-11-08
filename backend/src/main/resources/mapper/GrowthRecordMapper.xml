@@ -33,6 +33,7 @@
         LEFT JOIN land_plot p ON g.plot_id = p.plot_id
         LEFT JOIN crop_type c ON g.crop_id = c.crop_id
         <where>
+            AND g.plot_id NOT IN (SELECT plot_id FROM land_plot WHERE plot_id = 5 AND plot_code = 'LP-WF-005')
             <if test="plotId != null">AND g.plot_id = #{plotId}</if>
             <if test="stage != null and stage != ''">AND g.stage = #{stage}</if>
         </where>

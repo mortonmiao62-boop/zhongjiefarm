@@ -30,7 +30,7 @@ public class WarnRecord {
     private BigDecimal realVal;
     /** 预警级别 */
     private Integer warnGrade;
-    /** 处理标志(1已处理/0未处理) */
+    /** 跟进状态：0待跟进、1已跟进、2待复查、3本次天气提醒解除（不代表作物恢复） */
     private Integer dealFlag;
     /** 农户确认状态 */
     private Integer farmerAck;

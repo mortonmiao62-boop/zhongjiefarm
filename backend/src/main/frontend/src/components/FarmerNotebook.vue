@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import RecordPhoto from "./RecordPhoto.vue";
+import { formatDate } from "../utils/date";
+import { computed, ref, watch, onActivated } from "vue";
 import { useRouter } from "vue-router";
 import FieldConditionsForm from "./FieldConditionsForm.vue";
 import { useSaveFeedback } from "../composables/useSaveFeedback";
@@ -65,6 +67,48 @@ function askFromRecord() {
     });
 }
 const recordFeedback = useSaveFeedback();
+const requestInspection = ref(false);
+const assistance = ref<
+  {
+    orderId: number;
+    plotId: number;
+    serviceType: string;
+    orderStatus: number;
+    remark: string;
+    dealRemark?: string;
+    dealTime?: string;
+  }[]
+>([]);
+const assistanceError = ref("");
+let assistanceVersion = 0;
+async function refreshAssistance() {
+  const version = ++assistanceVersion,
+    farmerId = user.farmer?.farmerId,
+    plotId = farm.selectedId;
+  if (!farmerId || plotId == null) return;
+  assistanceError.value = "";
+  try {
+    const rows = await http.get<typeof assistance.value>(
+      `/web/order/my/${farmerId}`,
+    );
+    if (
+      version === assistanceVersion &&
+      plotId === farm.selectedId &&
+      farmerId === user.farmer?.farmerId
+    )
+      assistance.value = (rows || [])
+        .filter(
+          (r) =>
+            r.plotId === plotId &&
+            ["人工协助", "田间巡查"].includes(r.serviceType),
+        )
+        .sort((a, b) => b.orderId - a.orderId);
+  } catch {
+    if (version === assistanceVersion)
+      assistanceError.value = "协助进度暂未读到，请重试";
+  }
+}
+onActivated(() => void refreshAssistance());
 function openForAdvice(run: AgentRun, index: number) {
   if (
     props.disabled ||
@@ -114,6 +158,7 @@ const records = ref<
     description: string;
     recordTime: string;
     operator: string;
+    image?: string;
   }[]
 >([]);
 const stage = ref("日常观察"),
@@ -219,7 +264,10 @@ watch(() => [farm.selectedId, user.farmer?.farmerId], load, {
   immediate: true,
 });
 async function load() {
+  assistance.value = [];
+  void refreshAssistance();
   recordFeedback.reset();
+  requestInspection.value = false;
   savedRecordPlot.value = null;
   occurredAt.value = localNow();
   finishNote.value = "";
@@ -259,17 +307,24 @@ async function saveRecord() {
   message.value = "";
   try {
     const related = linkedAdvice.value?.runId;
+    const inspection = requestInspection.value;
     await http.post(`/web/ai/fields/${id}/records`, {
       stage: stage.value,
       description: description.value,
       sourceRunId: linkedAdvice.value?.runId,
       actionIndex: linkedAdvice.value?.actionIndex,
       occurredAt: new Date(occurredAt.value).getTime(),
+      requestInspection: inspection,
     });
     if (id === farm.selectedId) {
       await load();
       savedAdvice.value = related || "";
-      message.value = related ? "已保存，可请助手复查" : "农事记录已保存";
+      message.value = inspection
+        ? "记录已保存，人工协助请求已提交；不承诺上门或响应时限"
+        : related
+          ? "已保存，可请助手复查"
+          : "农事记录已保存";
+      requestInspection.value = false;
       recordFeedback.success();
       savedRecordPlot.value = id;
     }
@@ -374,13 +429,24 @@ async function saveCorrection() {
     <template v-else>
       <p v-if="error" class="error-banner" role="alert">{{ error }}</p>
       <p v-if="message" role="status">{{ message }}</p>
+      <router-link
+        v-if="
+          assistance.length && props.standalone && props.section !== 'history'
+        "
+        class="text-link"
+        :to="{
+          path: '/fields',
+          query: { plot: String(farm.selectedId), tab: 'history' },
+        }"
+        >查看人工协助进度与回复 →</router-link
+      >
       <FieldConditionsForm
         v-if="farm.selectedId != null && !props.createNew"
         v-show="!props.standalone || props.section === 'profile'"
         :key="`${user.farmer.farmerId}-${farm.selectedId}-${farm.selected?.cropId ?? 'idle'}`"
         :plot-id="farm.selectedId"
         :disabled="props.disabled"
-        :expanded="props.standalone"
+        :expanded="false"
         @saved="refreshHistory"
       />
       <button
@@ -483,6 +549,16 @@ async function saveCorrection() {
             :disabled="busy || props.disabled"
           />
         </label>
+        <label>
+          <span
+            ><input
+              v-model="requestInspection"
+              type="checkbox"
+              :disabled="busy || props.disabled"
+            />
+            请求人工协助（站内回复，不承诺上门）</span
+          >
+        </label>
         <button
           class="button primary"
           :disabled="busy || props.disabled || !description.trim()"
@@ -504,6 +580,37 @@ async function saveCorrection() {
         class="notebook-history"
       >
         <summary>查看已填写记录（{{ records.length }}）</summary>
+        <details class="assistance-history">
+          <summary>人工协助进度（{{ assistance.length }}）</summary>
+          <button type="button" class="text-link" @click="refreshAssistance">
+            刷新进度
+          </button>
+          <p v-if="assistanceError" role="status">{{ assistanceError }}</p>
+          <p v-if="!assistance.length && !assistanceError">
+            暂无协助请求。仅站内回复，不承诺上门或响应时限。
+          </p>
+          <article
+            v-for="request in assistance.slice(0, 10)"
+            :key="request.orderId"
+          >
+            <b
+              >#{{ request.orderId }} ·
+              {{
+                ["待回复", "跟进中", "本次协助结束", "已取消"][
+                  request.orderStatus
+                ] || "待核实"
+              }}</b
+            >
+            <p>{{ request.remark }}</p>
+            <p>回复：{{ request.dealRemark || "尚无回复" }}</p>
+            <small v-if="request.dealTime">{{
+              formatDate(request.dealTime)
+            }}</small>
+            <small v-if="request.orderStatus === 2"
+              >协助结束不代表作物已经恢复，请记录实际变化。</small
+            >
+          </article>
+        </details>
         <label
           >种植范围<select v-model="historyScope" @change="visibleCount = 20">
             <option value="current">当前这一茬</option>
@@ -533,15 +640,29 @@ async function saveCorrection() {
           v-for="r in filteredRecords.slice(0, visibleCount)"
           :key="r.recordId"
           class="notebook-event"
+          :data-kind="
+            r.stage.includes('更正')
+              ? 'correction'
+              : r.stage.includes('浇水')
+                ? 'water'
+                : r.stage.includes('施肥')
+                  ? 'feeding'
+                  : r.stage.includes('茬') || r.stage === '播种移栽'
+                    ? 'cycle'
+                    : 'note'
+          "
         >
-          <b>{{ r.stage }}</b
-          ><small
-            >{{ r.recordTime?.replace("T", " ") }} ·
-            {{
-              r.operator?.startsWith("农户自报") ? "农户自报" : "历史登记"
-            }}</small
-          >
+          <header class="notebook-event-heading">
+            <b>{{ r.stage }}</b
+            ><small
+              >{{ formatDate(r.recordTime) }} ·
+              {{
+                r.operator?.startsWith("农户自报") ? "农户自报" : "历史登记"
+              }}</small
+            >
+          </header>
           <p>{{ describeRecord(r) }}</p>
+          <RecordPhoto v-if="r.image" :src="r.image" />
           <details v-if="correctionFor(r)">
             <summary>查看更正前原文</summary>
             <p>{{ r.description }}</p>
@@ -632,7 +753,11 @@ async function saveCorrection() {
             >当前作物<select v-model="crop">
               <option value="">休耕，尚未种植</option>
               <option
-                v-for="c in farm.crops"
+                v-for="c in farm.crops.filter(
+                  (c) =>
+                    /番茄|西红柿|小麦|玉米/.test(c.cropName) ||
+                    String(c.cropId) === crop,
+                )"
                 :key="c.cropId"
                 :value="String(c.cropId)"
               >

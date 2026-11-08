@@ -46,6 +46,7 @@ class FarmerNotebookTest {
         runs=mock(AgentRunStore.class);ReflectionTestUtils.setField(controller,"runs",runs);
         conditions=mock(FieldConditions.class);ReflectionTestUtils.setField(controller,"conditions",conditions);
         ReflectionTestUtils.setField(controller,"names",mock(FieldNameSchema.class));
+        CropTypeService cropTypes=mock(CropTypeService.class);CropType wheat=new CropType();wheat.setCropId(5L);wheat.setCropName("小麦");when(cropTypes.fetchById(5L)).thenReturn(wheat);ReflectionTestUtils.setField(controller,"cropTypes",cropTypes);
         ReflectionTestUtils.setField(controller,"schema",mock(GrowthRecordSchema.class));
         ReflectionTestUtils.setField(controller,"jdbc",mock(org.springframework.jdbc.core.JdbcTemplate.class));
         org.springframework.transaction.support.TransactionTemplate tx=mock(org.springframework.transaction.support.TransactionTemplate.class);
@@ -64,6 +65,30 @@ class FarmerNotebookTest {
         FarmerNotebookController.RecordInput input = new FarmerNotebookController.RecordInput(); input.stage="浇水记录"; input.description="今天上午浇水，未测量土壤水分";
         controller.record(1L, input, session);
         verify(growth).addAt(eq(1L),eq(4L),eq(input.stage),eq(input.description),isNull(),eq("农户自报#7"),any(java.util.Date.class));
+    }
+    @Test void assistanceIsAvailableForObservationNotOnlyFertilization() {
+        ServiceOrderService orders=mock(ServiceOrderService.class);ReflectionTestUtils.setField(controller,"orders",orders);
+        FarmerNotebookController.RecordInput input=new FarmerNotebookController.RecordInput();input.stage="日常观察";input.description="叶背发现虫卵，需要协助核实";input.requestInspection=true;
+        controller.record(1L,input,session);
+        verify(orders).submit(eq(7L),eq(1L),eq("人工协助"),contains("日常观察"));
+    }
+    @Test void realIdlePlotRegistrationHasNoPresentationDrivenCap() {
+        LandPlot idle=new LandPlot();idle.setPlotStatus(0);when(plots.fetchByFarmerId(7L)).thenReturn(java.util.Arrays.asList(idle,idle,idle));
+        FarmerNotebookController.FieldInput input=new FarmerNotebookController.FieldInput();input.name="收获后休耕田";input.soil="壤土";input.area=BigDecimal.ONE;
+        assertDoesNotThrow(()->controller.create(input,session));
+        verify(plots).saveLandPlot(argThat(p->p.getCropId()==null&&p.getFarmerId().equals(7L)));
+    }
+    @Test void fertilizerRecordCreatesInspectionOnlyWhenRequested() {
+        ServiceOrderService orders = mock(ServiceOrderService.class);
+        ReflectionTestUtils.setField(controller, "orders", orders);
+        FarmerNotebookController.RecordInput input = new FarmerNotebookController.RecordInput();
+        input.stage = "施肥记录";
+        input.description = "请检查施肥后的长势";
+        controller.record(1L, input, session);
+        verifyNoInteractions(orders);
+        input.requestInspection = true;
+        controller.record(1L, input, session);
+        verify(orders).submit(7L, 1L, "人工协助", "人工协助请求（施肥记录）：请检查施肥后的长势");
     }
     @Test void linkedAdviceKeepsSuggestionSeparateFromActualObservation() {
         AgentRun source=new AgentRun();source.id="source-run";source.plotId=1L;source.cropId=4L;source.status="care_saved";source.plan=new AgentRun.Plan();source.plan.actions.add("观察根区有无积水");when(runs.get(source.id,7L)).thenReturn(source);

@@ -71,6 +71,10 @@ public class TomatoAgentController {
     public FarmResponse<List<AgentRun>> list(HttpSession session) { return FarmResponse.ok(agent.recent(Auths.requireFarmerId(session))); }
     @FarmerOnly @GetMapping("/{id}")
     public FarmResponse<AgentRun> get(@PathVariable String id, HttpSession session) { return FarmResponse.ok(agent.get(id, Auths.requireFarmerId(session))); }
+    @FarmerOnly @DeleteMapping("/{id}")
+    public FarmResponse<List<String>> delete(@PathVariable String id,HttpSession session) {
+        return FarmResponse.ok(agent.deleteHistory(id,Auths.requireFarmerId(session)));
+    }
     @FarmerOnly @PostMapping("/{id}/confirm")
     public FarmResponse<AgentRun> confirm(@PathVariable String id, @RequestBody TomatoAgentService.Confirmation request, HttpSession session) {
         return FarmResponse.ok(agent.confirm(id, Auths.requireFarmerId(session), request));

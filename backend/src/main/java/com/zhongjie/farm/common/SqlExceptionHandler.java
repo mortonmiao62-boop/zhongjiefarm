@@ -18,6 +18,10 @@ import java.sql.SQLIntegrityConstraintViolationException;
 public class SqlExceptionHandler {
     /** 日志记录器 */
     private static final Logger log = LoggerFactory.getLogger(SqlExceptionHandler.class);
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public org.springframework.http.ResponseEntity<FarmResponse<Void>> onMethod(org.springframework.web.HttpRequestMethodNotSupportedException e) {
+        return org.springframework.http.ResponseEntity.status(405).body(FarmResponse.fail(405,"当前服务不支持此操作，请更新并重启后端后重试"));
+    }
 
     /**
      * 处理业务异常

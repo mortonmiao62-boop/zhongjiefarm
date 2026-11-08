@@ -57,6 +57,9 @@ async function request<T>(
 }
 
 export const http = {
+  delete<T>(url: string) {
+    return request<T>(url, { method: "DELETE" }, 12000);
+  },
   get<T>(url: string) {
     return request<T>(url, { method: "GET" }, 12000);
   },
