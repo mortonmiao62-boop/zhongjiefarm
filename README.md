@@ -3,7 +3,8 @@
 种界是一个面向农户的 Web 应用。登记田块后，可以记录农事、上传作物照片向助手提问，也可以比较休耕地的种植方案。规划保存后，由农户在实际播种时确认日期。结束本茬后，田块恢复休耕，记录留在历史里。
 
 农户端用 Vue 3、TypeScript、Pinia 和 Three.js。后端用 Java 8、Spring Boot 2.7 和 MySQL。模型与知识库检索分别配置，环境变量见 [配置模板](backend/.env.example)。
-##在线演示网址:（zhongjiefarm.com)
+
+在线演示网址:（zhongjiefarm.com)
 
 ## 本地启动
 
