@@ -8,6 +8,7 @@ import Icon from "./Icon.vue";
 import FollowUpCard from "./FollowUpCard.vue";
 import PlantingRecommendations from "./PlantingRecommendations.vue";
 import AdviceActionPanel from "./AdviceActionPanel.vue";
+import HypothesisTimeline from "./HypothesisTimeline.vue";
 import { useSaveFeedback } from "../composables/useSaveFeedback";
 const props = defineProps<{ run: AgentRun; busy: boolean }>();
 const emit = defineEmits<{
@@ -150,6 +151,7 @@ function pretty(text: string) {
         <b>{{ basisConcerns }}</b><span>待核实</span>
       </div>
     </section>
+    <HypothesisTimeline :run="run" />
     <section v-if="run.changes?.length" class="revision-changes">
       <b>这一轮补充了什么</b>
       <ul>
