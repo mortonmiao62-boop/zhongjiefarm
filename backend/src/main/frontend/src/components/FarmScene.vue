@@ -17,7 +17,7 @@ import { weatherSource } from "../utils/environment";
 import FarmLayerPanel from "./FarmLayerPanel.vue";
 import FarmEnvironmentPanel from "./FarmEnvironmentPanel.vue";
 import type { FarmWorld, SceneField } from "./farmWorld";
-import type { PlantingPreview } from "../api/runs";
+import { runs, type PlantingPreview } from "../api/runs";
 import "./sunnyFarm.css";
 const farm = useFarmStore();
 const props = defineProps<{
@@ -46,6 +46,22 @@ const detailsOpen = ref(false),
   detailsExpanded = ref(false);
 const detailPanel = ref<HTMLElement>();
 let warningTimer: ReturnType<typeof setInterval> | undefined;
+/** 到期待复查的地块——Agent 复查闭环在 3D 场景中的状态映射。 */
+const dueReviewPlots = ref<Set<number>>(new Set());
+const dueReviewCount = computed(
+  () =>
+    farm.plots.filter(
+      (p) => dueReviewPlots.value.has(p.plotId) && p.plotStatus === 1,
+    ).length,
+);
+async function refreshDueReviews() {
+  try {
+    const due = await runs.dueReminders();
+    dueReviewPlots.value = new Set(due.map((d) => d.plotId));
+  } catch {
+    dueReviewPlots.value = new Set();
+  }
+}
 const layer = ref<"crop" | "environment" | "warning" | "planning">("crop");
 const layerOptions = [
   { key: "crop", label: "作物" },
@@ -153,26 +169,31 @@ const fields = computed<SceneField[]>(() => [
     environment: layer.value === "environment",
     position: p.plotStatus !== 1 ? { x: -8.3, z: 4.1 } : undefined,
     warning: farm.pending.some((w) => w.plotId === p.plotId),
+    review: dueReviewPlots.value.has(p.plotId),
     task: p.plotId === farm.selectedId ? props.taskPhase : undefined,
     accent:
-      layer.value === "warning"
-        ? farm.pending.some((w) => w.plotId === p.plotId)
-          ? "#dc9563"
-          : "#b3bda6"
-        : layer.value === "environment"
-          ? p.plotId === farm.selectedId
-            ? "#72b8cb"
-            : "#c2d2ce"
-          : layer.value === "planning" && p.plotStatus !== 1
-            ? "#b5a0d2"
-            : undefined,
+      layer.value === "crop" && dueReviewPlots.value.has(p.plotId)
+        ? "#c29b43"
+        : layer.value === "warning"
+          ? farm.pending.some((w) => w.plotId === p.plotId)
+            ? "#dc9563"
+            : "#b3bda6"
+          : layer.value === "environment"
+            ? p.plotId === farm.selectedId
+              ? "#72b8cb"
+              : "#c2d2ce"
+            : layer.value === "planning" && p.plotStatus !== 1
+              ? "#b5a0d2"
+              : undefined,
     badge:
-      layer.value === "warning"
-        ? farm.pending.some((w) => w.plotId === p.plotId)
-          ? "待关注 · 点击查看预警"
-          : "暂无未处理预警"
-        : layer.value === "planning"
-          ? p.plotStatus !== 1
+      layer.value === "crop" && dueReviewPlots.value.has(p.plotId)
+        ? "待复查 · 到时间看建议是否还适用"
+        : layer.value === "warning"
+          ? farm.pending.some((w) => w.plotId === p.plotId)
+            ? "待关注 · 点击查看预警"
+            : "暂无未处理预警"
+          : layer.value === "planning"
+            ? p.plotStatus !== 1
             ? "休耕地 · 可规划"
             : "种植中 · 保留当前作物"
           : layer.value === "environment"
@@ -339,6 +360,7 @@ watch(expanded, (value) => world.value?.explore(value));
 watch(lighting, (value) => world.value?.lighting(value));
 watch(motion, (value) => world.value?.motion(value));
 onMounted(() => {
+  void refreshDueReviews();
   loadObserver = new IntersectionObserver(
     (entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
@@ -354,6 +376,7 @@ onMounted(() => {
 onActivated(() => {
   activated = true;
   void farm.refreshWarnings();
+  void refreshDueReviews();
   clearInterval(warningTimer);
   warningTimer = setInterval(() => {
     if (!document.hidden) void farm.refreshWarnings();
@@ -430,8 +453,20 @@ onBeforeUnmount(() => {
             ? "橙色标记表示有待关注预警"
             : layer === "planning"
               ? "空地试种与推荐方案预览"
-              : "点击田块查看"
+              : dueReviewCount
+                ? `金色标记 · ${dueReviewCount} 块田到期待复查`
+                : "点击田块查看"
       }}</span>
+    </div>
+    <div
+      v-if="layer === 'crop' && dueReviewCount"
+      class="review-legend"
+      role="status"
+    >
+      <span class="review-legend-dot" aria-hidden="true"></span>
+      <span
+        ><b>{{ dueReviewCount }} 块田到期待复查</b> · 金色边框表示上次建议需要按当前情况重新确认</span
+      >
     </div>
     <div v-if="!flat" class="scene-intro">
       <span class="scene-kicker">A SUNNY DAY ON YOUR FARM</span>

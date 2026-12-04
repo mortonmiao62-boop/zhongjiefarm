@@ -8,6 +8,7 @@ export interface SceneField {
   crop: string;
   fallow: boolean;
   warning: boolean;
+  review?: boolean;
   virtual?: boolean;
   badge?: string;
   accent?: string;
@@ -509,6 +510,8 @@ export function createFarmWorld(
       sign(group, f);
       if (f.warning)
         mesh(group, sphere, "#dd7657", 2.9, 1.15, -2.5, 0.24, 0.24, 0.24);
+      if (f.review)
+        mesh(group, sphere, "#c29b43", 2.9, 1.15, 2.5, 0.22, 0.22, 0.22);
     });
     const center = centers.get(selected);
     outline.visible = !!center;
