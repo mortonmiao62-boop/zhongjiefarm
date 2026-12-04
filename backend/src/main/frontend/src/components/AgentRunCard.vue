@@ -9,6 +9,8 @@ import FollowUpCard from "./FollowUpCard.vue";
 import PlantingRecommendations from "./PlantingRecommendations.vue";
 import AdviceActionPanel from "./AdviceActionPanel.vue";
 import HypothesisTimeline from "./HypothesisTimeline.vue";
+import EvidenceChain from "./EvidenceChain.vue";
+import CountUpNumber from "./CountUpNumber.vue";
 import { useSaveFeedback } from "../composables/useSaveFeedback";
 const props = defineProps<{ run: AgentRun; busy: boolean }>();
 const emit = defineEmits<{
@@ -136,22 +138,24 @@ function pretty(text: string) {
       aria-label="本轮分析所用技术与依据概览"
     >
       <div class="tech-glance-item">
-        <b>{{ run.modelCalls }}</b><span>模型请求</span>
+        <b><CountUpNumber :value="run.modelCalls" /></b><span>模型请求</span>
       </div>
       <div class="tech-glance-item">
-        <b>{{ run.toolCalls }}</b><span>工具调用</span>
+        <b><CountUpNumber :value="run.toolCalls" /></b><span>工具调用</span>
       </div>
       <div class="tech-glance-item">
-        <b>{{ run.retrievals?.length || 0 }}</b><span>资料检索</span>
+        <b><CountUpNumber :value="run.retrievals?.length || 0" /></b
+        ><span>资料检索</span>
       </div>
       <div class="tech-glance-item">
-        <b>{{ run.evidence.length }}</b><span>依据条目</span>
+        <b><CountUpNumber :value="run.evidence.length" /></b><span>依据条目</span>
       </div>
       <div v-if="basisConcerns" class="tech-glance-item tech-glance-alert">
-        <b>{{ basisConcerns }}</b><span>待核实</span>
+        <b><CountUpNumber :value="basisConcerns" /></b><span>待核实</span>
       </div>
     </section>
     <HypothesisTimeline :run="run" />
+    <EvidenceChain :run="run" @cite="showEvidence" />
     <section v-if="run.changes?.length" class="revision-changes">
       <b>这一轮补充了什么</b>
       <ul>
