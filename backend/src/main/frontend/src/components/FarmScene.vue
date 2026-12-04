@@ -639,6 +639,14 @@ onBeforeUnmount(() => {
               >空气湿度
               <b>{{ readingValue(farm.latest?.humidity, "%") }}</b></span
             >
+            <span
+              >光照
+              <b>{{ readingValue(farm.latest?.lightVal, " lx") }}</b></span
+            >
+            <span
+              >降雨
+              <b>{{ readingValue(farm.latest?.rainfall, " mm") }}</b></span
+            >
             <router-link to="/data">农田数据 ↗</router-link>
             <small>{{ weatherSource(farm.latest) }}</small>
           </section>

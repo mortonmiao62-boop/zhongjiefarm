@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  nextTick,
   onBeforeUnmount,
   onActivated,
   onDeactivated,
@@ -279,9 +280,12 @@ onBeforeUnmount(() => {
   version++;
   stopPolling();
 });
+const questionInput = ref<HTMLTextAreaElement | null>(null);
+
 function reset() {
   if (working.value) return;
   version++;
+  disconnectStream();
   stopPolling();
   current.value = null;
   input.value = "";
@@ -290,6 +294,18 @@ function reset() {
   error.value = "";
   lastPhoto.value = null;
   recoveryNotice.value = "";
+}
+async function startNewConversation() {
+  if (working.value) return;
+  reset();
+  if (route.query.run || route.query.q || route.query.photo || route.query.fromRecord) {
+    await router.replace({
+      path: "/assistant",
+      query: farm.selectedId == null ? {} : { plot: String(farm.selectedId) },
+    });
+  }
+  await nextTick();
+  questionInput.value?.focus();
 }
 async function selectRun(r: AgentRun) {
   if (working.value) return;
@@ -464,7 +480,7 @@ watch(
       >
         田块与历史
       </button>
-      <button class="button secondary" :disabled="working" @click="reset">
+      <button type="button" class="button secondary" :disabled="working" @click="startNewConversation">
         <Icon name="plus" :size="16" />{{ current ? "返回助手首页" : "新对话" }}
       </button>
     </section>
@@ -568,6 +584,7 @@ watch(
               <Icon name="pin" :size="14" /><span>{{ context }}</span>
             </div>
             <textarea
+              ref="questionInput"
               v-model="input"
               @keydown.enter="sendOnEnter"
               :disabled="working"

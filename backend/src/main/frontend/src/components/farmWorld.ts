@@ -276,7 +276,7 @@ export function createFarmWorld(
   const clouds: T.Group[] = [];
   for (let i = 0; i < 3; i++) {
     const c = new T.Group();
-    c.position.set(i * 12 - 15, 10 + i * 1.3, -14 - i * 2);
+    c.position.set(i * 12 - 15, 7 + i * 1.3, -14 - i * 2);
     for (let j = 0; j < 4; j++) {
       const m = mesh(
         c,

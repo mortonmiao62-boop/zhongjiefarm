@@ -77,8 +77,11 @@ watch(
   () => route.path,
   () => {
     menuOpen.value = false;
-    document.title = title.value + " · 种界";
+    document.title = ["/login", "/register"].includes(route.path)
+      ? "种界 · AI 农事助手"
+      : title.value + " · 种界 · AI 农事助手";
   },
+  { immediate: true },
 );
 async function logout() {
   try {

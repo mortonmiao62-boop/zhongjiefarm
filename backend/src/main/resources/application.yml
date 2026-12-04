@@ -41,7 +41,7 @@ ai:
     max-output-tokens: ${AGENT_MAX_OUTPUT_TOKENS:2048}
     endpoint: ${AGENT_CHAT_ENDPOINT:https://api.deepseek.com/chat/completions}
     api-key: ${DEEPSEEK_API_KEY:${ai.dashscope.api-key}}
-    model: ${AGENT_CHAT_MODEL:deepseek-flash}
+    model: ${AGENT_CHAT_MODEL:deepseek-chat}
   vision:
     endpoint: ${AGENT_VISION_ENDPOINT:https://api.deepseek.com/chat/completions}
     model: ${AGENT_VISION_MODEL:deepseek-flash}
@@ -56,6 +56,8 @@ ai:
   weather:
     simulation-enabled: ${WEATHER_SIMULATION_ENABLED:false}
     api-key: ${WEATHER_API_KEY:}
+  showcase:
+    phone: ${SHOWCASE_PHONE:15805374457}
   bailian:
     api-key: ${BAILIAN_API_KEY:}
     app-id: ${BAILIAN_APP_ID:2a36501ef8fd47c7be55b61748850878}

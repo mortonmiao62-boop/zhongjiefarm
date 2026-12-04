@@ -52,6 +52,20 @@ async function showActiveWarnings() {
     .getElementById("field-warnings")
     ?.scrollIntoView({ block: "start", behavior: "smooth" });
 }
+const acknowledging = ref<number | null>(null),
+  ackError = ref("");
+async function acknowledge(id: number) {
+  if (acknowledging.value != null) return;
+  acknowledging.value = id;
+  ackError.value = "";
+  try {
+    await farm.ackWarning(id);
+  } catch (e) {
+    ackError.value = (e as Error).message;
+  } finally {
+    acknowledging.value = null;
+  }
+}
 const plotWarnings = computed(() =>
   farm.warnings
     .filter(
@@ -334,6 +348,7 @@ function metric(value: number | null | undefined) {
         <p v-if="farm.warningError" class="error" role="alert">
           {{ farm.warningError }}，保留上次记录。
         </p>
+        <p v-if="ackError" class="error" role="alert">{{ ackError }}</p>
         <p v-if="!warningRows.length" class="warning-empty">当前范围暂无记录</p>
         <ul class="warning-list">
           <li
@@ -369,13 +384,24 @@ function metric(value: number | null | undefined) {
                     ? "待复查"
                     : warning.dealFlag === 1
                       ? "已跟进 · 待复查"
-                      : farm.pending.includes(warning)
-                        ? "待关注"
+                      : warning.farmerAck === 1
+                        ? "已关注"
+                        : farm.pending.includes(warning)
+                          ? "待关注"
                         : warning.environmentSource === "weather_api"
                           ? "历史参考"
                           : "来源待核实"
               }}</span
+            ><button
+              v-if="warning.farmerAck !== 1"
+              type="button"
+              class="warning-ack"
+              :disabled="acknowledging === warning.warnId"
+              @click="acknowledge(warning.warnId)"
             >
+              {{ acknowledging === warning.warnId ? "确认中…" : "已知晓" }}
+            </button>
+            <span v-else class="warning-ack-done">✓ 已知晓</span>
           </li>
         </ul>
         <button
@@ -751,12 +777,31 @@ function metric(value: number | null | undefined) {
 }
 .warning-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(90px, 0.4fr) max-content;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 0.4fr) max-content max-content;
   gap: 12px;
   align-items: center;
   padding: 12px 0;
   border-bottom: 1px solid #e7e7df;
   overflow-wrap: anywhere;
+}
+.warning-ack {
+  border: 1px solid #d8e4d1;
+  background: #f5f9ef;
+  color: #355e43;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.warning-ack:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.warning-ack-done {
+  color: #397852;
+  font-size: 12px;
+  white-space: nowrap;
 }
 .warning-list small {
   display: block;

@@ -36,6 +36,7 @@ export interface Warning {
   plotId: number;
   warnKind: string;
   dealFlag: number;
+  farmerAck?: number;
   realVal: number;
   triggerVal: number;
 }
@@ -90,6 +91,11 @@ export const useFarmStore = defineStore("farm", () => {
       warningRefreshing.value = false;
     }
   }
+  async function ackWarning(id: number) {
+    await http.put(`/wxapi/warn/ack/${id}`);
+    const target = warnings.value.find((w) => w.warnId === id);
+    if (target) target.farmerAck = 1;
+  }
   const plots = ref<Plot[]>([]),
     crops = ref<Crop[]>([]),
     warnings = ref<Warning[]>([]);
@@ -117,6 +123,7 @@ export const useFarmStore = defineStore("farm", () => {
   const pending = computed(() =>
     warnings.value.filter(
       (w) =>
+        w.farmerAck !== 1 &&
         w.dealFlag !== 3 &&
         (demo.value ||
           (w.environmentSource === "weather_api" &&
@@ -128,7 +135,7 @@ export const useFarmStore = defineStore("farm", () => {
   );
   const unverifiedWarnings = computed(() =>
     warnings.value.filter(
-      (w) => w.dealFlag !== 3 && !pending.value.includes(w),
+      (w) => w.farmerAck !== 1 && w.dealFlag !== 3 && !pending.value.includes(w),
     ),
   );
   const area = computed(() =>
@@ -319,6 +326,7 @@ export const useFarmStore = defineStore("farm", () => {
     select,
     load,
     refreshWarnings,
+    ackWarning,
     refreshPlots,
     warningRefreshing,
     warningError,

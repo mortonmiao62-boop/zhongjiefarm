@@ -2,6 +2,8 @@
 -- Does not recreate the database, reset passwords, or import historical demo operations.
 -- Requires the existing zhongjie_farm database and ALTER/CREATE privileges.
 -- MySQL DDL commits implicitly: this file is not an atomic rollback transaction.
+-- Stop the application before importing. Do not use mysql --force: stop on errors.
+-- Updated for the 2026-11-08 release; safe to rerun after a partial upgrade.
 SET NAMES utf8mb4;
 USE zhongjie_farm;
 
@@ -87,5 +89,75 @@ SET @upgrade_sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TAB
 PREPARE upgrade_stmt FROM @upgrade_sql;
 EXECUTE upgrade_stmt;
 DEALLOCATE PREPARE upgrade_stmt;
+
+CREATE TABLE IF NOT EXISTS admin_warn_followup (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  warn_id BIGINT NOT NULL,
+  state VARCHAR(20) NOT NULL,
+  note VARCHAR(500) NOT NULL,
+  admin_id BIGINT NOT NULL,
+  admin_name VARCHAR(100) NOT NULL,
+  created_at BIGINT NOT NULL,
+  INDEX idx_admin_warn (warn_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Very old installations may not yet have password login or farmer acknowledgement.
+-- No default password is assigned to existing accounts by this migration.
+SET @upgrade_sql = IF(NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='farmer_user' AND COLUMN_NAME='login_pass'), 'ALTER TABLE farmer_user ADD COLUMN login_pass VARCHAR(100) NULL', 'DO 0');
+PREPARE upgrade_stmt FROM @upgrade_sql;
+EXECUTE upgrade_stmt;
+DEALLOCATE PREPARE upgrade_stmt;
+
+SET @upgrade_sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='farmer_user' AND COLUMN_NAME='login_pass' AND CHARACTER_MAXIMUM_LENGTH < 100), 'ALTER TABLE farmer_user MODIFY COLUMN login_pass VARCHAR(100) NULL', 'DO 0');
+PREPARE upgrade_stmt FROM @upgrade_sql;
+EXECUTE upgrade_stmt;
+DEALLOCATE PREPARE upgrade_stmt;
+
+SET @upgrade_sql = IF(EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admin_info' AND COLUMN_NAME='login_pass' AND CHARACTER_MAXIMUM_LENGTH < 128), 'ALTER TABLE admin_info MODIFY COLUMN login_pass VARCHAR(128) NOT NULL', 'DO 0');
+PREPARE upgrade_stmt FROM @upgrade_sql;
+EXECUTE upgrade_stmt;
+DEALLOCATE PREPARE upgrade_stmt;
+
+SET @upgrade_sql = IF(NOT EXISTS (SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='warn_record' AND COLUMN_NAME='farmer_ack'), 'ALTER TABLE warn_record ADD COLUMN farmer_ack TINYINT DEFAULT 0', 'DO 0');
+PREPARE upgrade_stmt FROM @upgrade_sql;
+EXECUTE upgrade_stmt;
+DEALLOCATE PREPARE upgrade_stmt;
+
+-- Allow different farmers to use the same field name; retain uniqueness per owner.
+-- Add the replacement and drop old single-column unique indexes in ONE ALTER.
+-- If duplicate names exist for one owner, the ALTER fails without deleting records.
+SELECT farmer_id, plot_code, COUNT(*) AS duplicate_count
+FROM land_plot GROUP BY farmer_id, plot_code HAVING COUNT(*) > 1;
+
+SET @previous_group_concat_max_len = @@SESSION.group_concat_max_len;
+SET SESSION group_concat_max_len = 65535;
+SELECT GROUP_CONCAT(CONCAT('DROP INDEX `', REPLACE(index_name, '`', '``'), '`') SEPARATOR ', ')
+INTO @drop_name_indexes
+FROM (
+  SELECT INDEX_NAME AS index_name
+  FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='land_plot'
+    AND NON_UNIQUE=0 AND INDEX_NAME <> 'PRIMARY'
+  GROUP BY INDEX_NAME
+  HAVING COUNT(*)=1 AND MAX(COLUMN_NAME)='plot_code'
+) AS old_name_indexes;
+
+SET @has_owner_name_index = EXISTS (
+  SELECT 1 FROM information_schema.STATISTICS
+  WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='land_plot' AND NON_UNIQUE=0
+  GROUP BY INDEX_NAME
+  HAVING COUNT(*)=2
+    AND SUM(COLUMN_NAME='farmer_id' AND SUB_PART IS NULL)=1
+    AND SUM(COLUMN_NAME='plot_code' AND SUB_PART IS NULL)=1
+);
+SET @name_index_changes = CONCAT_WS(', ',
+  IF(@has_owner_name_index, NULL, 'ADD UNIQUE INDEX uk_plot_owner_name (farmer_id,plot_code)'),
+  @drop_name_indexes);
+SET @upgrade_sql = IF(LENGTH(@name_index_changes)>0,
+  CONCAT('ALTER TABLE land_plot ', @name_index_changes), 'DO 0');
+PREPARE upgrade_stmt FROM @upgrade_sql;
+EXECUTE upgrade_stmt;
+DEALLOCATE PREPARE upgrade_stmt;
+SET SESSION group_concat_max_len = @previous_group_concat_max_len;
 
 SELECT 'Schema upgrade complete; existing data retained' AS result;

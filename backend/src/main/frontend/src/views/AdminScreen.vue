@@ -497,7 +497,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="admin-screen">
     <header class="screen-header">
-      <a class="screen-brand" href="/admin/index" aria-label="种界农田管理中心"
+      <a class="screen-brand" href="/admin/index" aria-label="种界 · AI 农事助手管理中心"
         ><img
           :src="brandLogo"
           class="screen-brand-logo"

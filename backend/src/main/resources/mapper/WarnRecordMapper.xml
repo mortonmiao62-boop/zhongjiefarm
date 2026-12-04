@@ -77,5 +77,8 @@
     <update id="ackByFarmer">
         UPDATE warn_record SET farmer_ack = #{ack} WHERE warn_id = #{warnId}
     </update>
+    <select id="countActiveByPlotKind" resultType="int">
+        SELECT COUNT(*) FROM warn_record WHERE plot_id = #{plotId} AND warn_kind = #{warnKind} AND deal_flag != 3
+    </select>
 
 </mapper>

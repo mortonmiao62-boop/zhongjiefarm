@@ -52,3 +52,7 @@ backend/doc/百炼检索与DeepSeek配置说明.md
 backend/doc/knowledge/*.zip
 backend/doc/knowledge/tomato-v2/番茄知识库v2完整资料.md
 zhongjiefarm.com.png
+
+# Local competition deliverables and temporary working files
+output/
+tmp/

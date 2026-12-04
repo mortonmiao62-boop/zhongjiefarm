@@ -66,7 +66,10 @@ public class WeatherSimTask {
         simWeatherMapper.insertOne(row);
         CropType crop=plot.getCropId()==null?null:cropTypeMapper.selectById(plot.getCropId());
         List<WarnRecord> warnings=checkWarn(row,crop);
-        for(WarnRecord warning:warnings)warnRecordMapper.insertOne(warning);
+        for(WarnRecord warning:warnings) {
+            if (warnRecordMapper.countActiveByPlotKind(warning.getPlotId(), warning.getWarnKind()) > 0) continue;
+            warnRecordMapper.insertOne(warning);
+        }
         if(!warnings.isEmpty())simWeatherMapper.updateWarnLevel(row.getWeatherId(),warnings.stream().mapToInt(WarnRecord::getWarnGrade).max().orElse(0));
     }
     private String location(LandPlot plot) {

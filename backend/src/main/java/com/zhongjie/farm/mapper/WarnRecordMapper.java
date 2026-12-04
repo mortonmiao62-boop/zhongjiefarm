@@ -55,6 +55,10 @@ public interface WarnRecordMapper {
      */
     int ackByFarmer(@Param("warnId") Long warnId, @Param("ack") Integer ack);
     /**
+     * 统计同一地块同一预警类型下未解除（deal_flag != 3）的记录数，用于查重
+     */
+    int countActiveByPlotKind(@Param("plotId") Long plotId, @Param("warnKind") String warnKind);
+    /**
      * 新增单条预警记录
      *
      * @param record 预警记录

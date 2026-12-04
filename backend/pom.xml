@@ -16,7 +16,7 @@
     <artifactId>zhongjie-farm</artifactId>
     <version>1.0.0</version>
     <packaging>jar</packaging>
-    <name>种界农田数字化管理系统V1.0</name>
+    <name>种界 · AI 农事助手</name>
 
     <properties>
         <java.version>1.8</java.version>

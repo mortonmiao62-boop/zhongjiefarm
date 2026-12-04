@@ -69,6 +69,12 @@ export const http = {
       body: JSON.stringify(body ?? {}),
     });
   },
+  put<T>(url: string, body?: unknown) {
+    return request<T>(url, {
+      method: "PUT",
+      body: JSON.stringify(body ?? {}),
+    });
+  },
   // 登录接口用 @RequestParam，需要表单编码
   postForm<T>(url: string, params: Record<string, string>) {
     const body = new URLSearchParams(params);
