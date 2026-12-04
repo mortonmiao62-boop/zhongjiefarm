@@ -27,6 +27,10 @@ const paths: Record<string, string> = {
   reset: "M3 10a9 9 0 1 1 2 9M3 4v6h6",
   copy: "M9 9h12v12H9zM5 15H3V3h12v2",
   external: "M14 3h7v7m0-7L10 14M10 3H3v18h18v-7",
+  mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm7-3a7 7 0 0 1-14 0m7 7v4m-4 0h8",
+  volume:
+    "M11 5 6 9H2v6h4l5 4V5Zm5.5 3.5a5 5 0 0 1 0 7m2.5-10a9 9 0 0 1 0 13",
+  volumeOff: "M11 5 6 9H2v6h4l5 4V5Zm5 5 5 5m0-5-5 5",
 };
 </script>
 <template>

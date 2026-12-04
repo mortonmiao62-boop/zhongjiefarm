@@ -25,6 +25,13 @@ import Icon from "../components/Icon.vue";
 import PlantingWorkspace from "../components/PlantingWorkspace.vue";
 import PhotoQuestionGuide from "../components/PhotoQuestionGuide.vue";
 import { formatDate } from "../utils/date";
+import {
+  canRecognizeSpeech,
+  canSpeak,
+  createVoiceInput,
+  speak,
+  cancelSpeak,
+} from "../composables/useSpeech";
 function openFields(tab: "profile" | "record") {
   if (!user.farmer) {
     emit("login");
@@ -282,6 +289,59 @@ onBeforeUnmount(() => {
 });
 const questionInput = ref<HTMLTextAreaElement | null>(null);
 
+// —— 语音能力（浏览器原生，不支持时按钮自动隐藏）——
+const voiceSupported = canRecognizeSpeech();
+const speakSupported = canSpeak();
+const listening = ref(false);
+const voiceInterim = ref("");
+const speaking = ref(false);
+let voiceSession: { stop: () => void } | null = null;
+function stopListening() {
+  voiceSession?.stop();
+  voiceSession = null;
+  listening.value = false;
+  voiceInterim.value = "";
+}
+function toggleListening() {
+  if (working.value) return;
+  if (listening.value) {
+    stopListening();
+    return;
+  }
+  error.value = "";
+  const prefix = input.value.trim();
+  voiceSession = createVoiceInput(
+    (text, isFinal) => {
+      if (isFinal) {
+        input.value = prefix ? `${prefix}${text}` : text;
+        stopListening();
+        nextTick(() => questionInput.value?.focus());
+      } else {
+        voiceInterim.value = text;
+      }
+    },
+    (message) => {
+      stopListening();
+      if (message) error.value = message;
+    },
+  );
+  if (voiceSession) listening.value = true;
+  else error.value = "当前浏览器不支持语音输入，请使用键盘输入。";
+}
+function toggleSpeak() {
+  if (!current.value?.answer) return;
+  if (speaking.value) {
+    cancelSpeak();
+    speaking.value = false;
+    return;
+  }
+  speaking.value = speak(current.value.answer, () => (speaking.value = false));
+}
+onBeforeUnmount(() => {
+  stopListening();
+  cancelSpeak();
+});
+
 function reset() {
   if (working.value) return;
   version++;
@@ -480,6 +540,17 @@ watch(
       >
         田块与历史
       </button>
+      <button
+        v-if="speakSupported && current?.answer"
+        type="button"
+        class="button secondary"
+        :aria-pressed="speaking"
+        @click="toggleSpeak"
+      >
+        <Icon :name="speaking ? 'volumeOff' : 'volume'" :size="16" />{{
+          speaking ? "停止朗读" : "朗读"
+        }}
+      </button>
       <button type="button" class="button secondary" :disabled="working" @click="startNewConversation">
         <Icon name="plus" :size="16" />{{ current ? "返回助手首页" : "新对话" }}
       </button>
@@ -506,6 +577,20 @@ watch(
               ><Icon name="leaf" :size="37"
             /></span>
             <h2>今天想解决什么？</h2>
+            <div class="diff-card" aria-label="种界与普通 AI 助手的区别">
+              <div class="diff-col diff-other">
+                <span class="diff-tag">一般 AI 助手</span>
+                <p class="diff-line">“这是晚疫病，直接用甲霜灵。”</p>
+                <small>给一个看似确定的答案</small>
+              </div>
+              <div class="diff-col diff-self">
+                <span class="diff-tag"
+                  ><Icon name="leaf" :size="12" />种界 · 农事助手</span
+                >
+                <p class="diff-line">“我看到叶片发黄，但无法确定原因。先看这 3 处，再判断。”</p>
+                <small>先说不确定，靠现场复查收敛</small>
+              </div>
+            </div>
             <div class="question-list">
               <button
                 @click="
@@ -593,8 +678,24 @@ watch(
               aria-label="向农事助手提问"
               placeholder="描述田里情况，补充最近的浇水、施肥等操作…"
             />
+            <p v-if="voiceInterim" class="voice-interim" role="status">
+              <Icon name="mic" :size="13" />正在听：{{ voiceInterim }}
+            </p>
             <div class="composer-actions">
               <button
+                v-if="voiceSupported"
+                type="button"
+                class="composer-attach voice-button"
+                :class="{ listening }"
+                :disabled="working"
+                :aria-pressed="listening"
+                :aria-label="listening ? '停止语音输入' : '语音输入'"
+                @click="toggleListening"
+              >
+                <Icon :name="listening ? 'close' : 'mic'" :size="17" />{{
+                  listening ? "停止" : "语音输入"
+                }}</button
+              ><button
                 type="button"
                 class="composer-attach"
                 :disabled="working"
@@ -1129,5 +1230,75 @@ watch(
   .farmer-entry button {
     padding: 11px 14px;
   }
+}
+/* 差异化对比卡：沿用 question-list 的纸白/深绿配色与圆角体系 */
+.agent-page.studio-agent .diff-card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0 2px;
+}
+.agent-page.studio-agent .diff-col {
+  border: 1px solid #e5e6dd;
+  border-radius: 12px;
+  background: #faf9f4;
+  padding: 13px 14px;
+  min-width: 0;
+}
+.agent-page.studio-agent .diff-col.diff-self {
+  background: #eef4ec;
+  border-color: #cddfc9;
+}
+.agent-page.studio-agent .diff-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+  color: #8b9587;
+}
+.agent-page.studio-agent .diff-self .diff-tag {
+  color: #386b54;
+  font-weight: 600;
+}
+.agent-page.studio-agent .diff-line {
+  margin: 8px 0 7px;
+  font-size: 12px;
+  line-height: 1.65;
+  color: #6b7368;
+}
+.agent-page.studio-agent .diff-self .diff-line {
+  color: #2c4a3b;
+  font-weight: 500;
+}
+.agent-page.studio-agent .diff-col small {
+  font-size: 10px;
+  color: #98a092;
+}
+.agent-page.studio-agent .diff-self small {
+  color: #5c8067;
+}
+@media (max-width: 600px) {
+  .agent-page.studio-agent .diff-card {
+    grid-template-columns: 1fr;
+  }
+}
+/* 语音交互：沿用 composer-attach 蓝色系，不引入新色板 */
+.agent-page.studio-agent .composer-attach.voice-button {
+  color: #4e7c8c;
+}
+.agent-page.studio-agent .composer-attach.voice-button.listening {
+  color: #ad5d4b;
+  background: #f5e8e2;
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.agent-page.studio-agent .voice-interim {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #5a7c88;
 }
 </style>

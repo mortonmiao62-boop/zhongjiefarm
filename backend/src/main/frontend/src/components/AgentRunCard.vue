@@ -124,6 +124,32 @@ function pretty(text: string) {
       }}</span
       ><small>{{ run.plotCode }} · {{ run.cropName }}</small>
     </div>
+    <section
+      v-if="
+        run.modelCalls ||
+        run.toolCalls ||
+        run.retrievals?.length ||
+        run.evidence.length
+      "
+      class="tech-glance"
+      aria-label="本轮分析所用技术与依据概览"
+    >
+      <div class="tech-glance-item">
+        <b>{{ run.modelCalls }}</b><span>模型请求</span>
+      </div>
+      <div class="tech-glance-item">
+        <b>{{ run.toolCalls }}</b><span>工具调用</span>
+      </div>
+      <div class="tech-glance-item">
+        <b>{{ run.retrievals?.length || 0 }}</b><span>资料检索</span>
+      </div>
+      <div class="tech-glance-item">
+        <b>{{ run.evidence.length }}</b><span>依据条目</span>
+      </div>
+      <div v-if="basisConcerns" class="tech-glance-item tech-glance-alert">
+        <b>{{ basisConcerns }}</b><span>待核实</span>
+      </div>
+    </section>
     <section v-if="run.changes?.length" class="revision-changes">
       <b>这一轮补充了什么</b>
       <ul>
@@ -536,5 +562,46 @@ function pretty(text: string) {
 .retrieval-log article {
   margin-top: 12px;
   overflow-wrap: anywhere;
+}
+/* 技术概览条：沿用账本体系的 Georgia 数字与纸白/深绿配色 */
+.tech-glance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin: 13px 0 15px;
+  background: #dce6e0;
+  border: 1px solid #dce6e0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.tech-glance-item {
+  flex: 1 1 0;
+  min-width: 76px;
+  background: #f4f7f2;
+  padding: 10px 6px;
+  text-align: center;
+}
+.tech-glance-item b {
+  display: block;
+  font-family: Georgia, serif;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: #285b45;
+}
+.tech-glance-item span {
+  display: block;
+  margin-top: 3px;
+  font-size: 10px;
+  color: #7a8b7f;
+}
+.tech-glance-item.tech-glance-alert {
+  background: #fff8e9;
+}
+.tech-glance-item.tech-glance-alert b {
+  color: #a67c3a;
+}
+.tech-glance-item.tech-glance-alert span {
+  color: #a08a5c;
 }
 </style>
