@@ -9,7 +9,7 @@ import {
   nextTick,
 } from "vue";
 import Icon from "../components/Icon.vue";
-import brandLogo from "../assets/brand/zhongjie-logo.png";
+import brandLogo from "../assets/brand/zhongjie-logo-optimized.png";
 import AdminFieldDetail from "../components/AdminFieldDetail.vue";
 import AdminAlertDialog from "../components/AdminAlertDialog.vue";
 import type { FarmWorld, SceneField } from "../components/farmWorld";

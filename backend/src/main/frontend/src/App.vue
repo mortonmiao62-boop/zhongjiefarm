@@ -6,7 +6,8 @@ import { useFarmStore } from "./stores/farm";
 import { http } from "./api/client";
 import Icon from "./components/Icon.vue";
 import PageSkeleton from "./components/PageSkeleton.vue";
-import brandLogo from "./assets/brand/zhongjie-logo.png";
+import ErrorToast from "./components/ErrorToast.vue";
+import brandLogo from "./assets/brand/zhongjie-logo-optimized.png";
 const route = useRoute(),
   router = useRouter(),
   user = useUserStore(),
@@ -185,6 +186,7 @@ async function logout() {
       </main>
     </div>
   </div>
+  <ErrorToast />
 </template>
 <style scoped>
 .nav-count {

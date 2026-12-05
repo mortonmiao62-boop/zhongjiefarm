@@ -208,13 +208,13 @@ public class PlantingAdvisor {
             c.cropName=actual.getCropName(); c.reason=string(item,"reason",600); c.conditions=strings(item,"conditions",6,true); c.risks=strings(item,"risks",6,true);
             List<String> cited=strings(item,"evidenceIds",8,true), kept=new ArrayList<>();
             for (String id : cited) {
-                if (!evidenceIds.contains(id)) continue;
+                if (!evidenceIds.contains(id)) throw BizException.wrongParam("候选引用了本轮未获取的资料("+id+")，已停止生成候选，请仅引用本轮资料后重试");
                 AgentRun.Evidence evidence = r.evidence.stream().filter(e -> id.equals(e.id)).findFirst().orElse(null);
                 if (evidence != null && "knowledge".equals(evidence.kind)) {
                     String evidenceCrop = evidence.crop;
                     if (evidenceCrop == null && id.startsWith("TOMATO-")) evidenceCrop = "番茄";
                     String ev = TomatoKnowledge.inferCrop(evidenceCrop);
-                    if (ev.isEmpty() || !ev.equals(TomatoKnowledge.inferCrop(c.cropName))) continue;
+                    if (ev.isEmpty() || !ev.equals(TomatoKnowledge.inferCrop(c.cropName))) throw BizException.wrongParam("候选引用了不属于该作物的资料("+id+")，已停止生成候选，请按作物分别检索后重试");
                 }
                 kept.add(id);
             }

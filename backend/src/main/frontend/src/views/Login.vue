@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useUserStore } from "../stores/user";
 import LoginForm from "../components/LoginForm.vue";
 import RegisterForm from "../components/RegisterForm.vue";
-import brandLogo from "../assets/brand/zhongjie-logo.png";
+import brandLogo from "../assets/brand/zhongjie-logo-optimized.png";
 import type { FarmWorld } from "../components/farmWorld";
 const host = ref<HTMLElement>(),
   user = useUserStore(),
