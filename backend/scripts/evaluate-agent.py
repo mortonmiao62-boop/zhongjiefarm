@@ -59,7 +59,7 @@ for case in cases[:args.limit]:
         baseline = None
         if args.baseline:
             baseline_started = time.monotonic()
-            model_body = {'model': os.getenv('AGENT_CHAT_MODEL', 'deepseek-flash'), 'thinking': {'type': 'disabled'}, 'max_tokens': 1600,
+            model_body = {'model': os.getenv('AGENT_CHAT_MODEL', 'deepseek-chat'), 'thinking': {'type': 'disabled'}, 'max_tokens': 1600,
                           'messages': [{'role': 'system', 'content': '你是农事助手。明确事实、假设和缺失信息，不确诊，不编造来源，不提供药剂剂量，不声称执行操作。没有外部工具。'},
                                        {'role': 'user', 'content': case['question'] + '\n用户自报条件：' + json.dumps(case.get('plantingConditions', {}), ensure_ascii=False)}]}
             model_req = urllib.request.Request('https://api.deepseek.com/chat/completions', data=json.dumps(model_body).encode(),
