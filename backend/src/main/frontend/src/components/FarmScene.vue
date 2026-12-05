@@ -137,10 +137,16 @@ function cropOrder(id: number) {
         ? 2
         : 3;
 }
+// 3D 场景内置模型只有番茄/小麦/玉米三种，其余作物（如黄瓜）没有对应模型，
+// 因此只渲染有模型的在种地块；这是模型能力约束，不再按地块编号硬编码隐藏。
+const PLANTABLE_ORDER = [/番茄|西红柿/, /小麦/, /玉米/];
+function has3dModel(cropId: number) {
+  const name = farm.cropName(cropId);
+  return PLANTABLE_ORDER.some((re) => re.test(name));
+}
 const planted = computed(() => {
   const rows = farm.plots
-    .filter((p) => !(p.plotId === 5 && p.plotCode === "LP-WF-005"))
-    .filter((p) => p.plotStatus === 1 && !/黄瓜/.test(farm.cropName(p.cropId)))
+    .filter((p) => p.plotStatus === 1 && has3dModel(p.cropId))
     .sort((a, b) => cropOrder(a.cropId) - cropOrder(b.cropId));
   return rows;
 });

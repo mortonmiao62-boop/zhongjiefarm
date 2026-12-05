@@ -40,10 +40,12 @@ export interface Warning {
   realVal: number;
   triggerVal: number;
 }
+// 未登录演示样本：作物编号与后端 crop_type 保持一致（1=冬小麦，2=夏玉米，3=黄瓜），
+// 避免演示态与登录态同名编号指向不同作物。
 const samplePlots: Plot[] = [
   {
     plotId: 1,
-    plotCode: "01 · 南边的番茄田",
+    plotCode: "01 · 南边的冬小麦田",
     plotArea: 2.4,
     cropId: 1,
     soilType: "壤土",
@@ -51,7 +53,7 @@ const samplePlots: Plot[] = [
   },
   {
     plotId: 2,
-    plotCode: "02 · 河畔小麦田",
+    plotCode: "02 · 河畔夏玉米田",
     plotArea: 5.6,
     cropId: 2,
     soilType: "砂壤土",
@@ -59,7 +61,7 @@ const samplePlots: Plot[] = [
   },
   {
     plotId: 3,
-    plotCode: "03 · 东侧玉米田",
+    plotCode: "03 · 东侧黄瓜田",
     plotArea: 4.2,
     cropId: 3,
     soilType: "壤土",
@@ -144,7 +146,6 @@ export const useFarmStore = defineStore("farm", () => {
   let requestVersion = 0;
   let loadVersion = 0;
   let loadedFarmerId: number | null | undefined;
-  let excludedCropIds = new Set<number>();
   let refreshingPlots = false;
   async function refreshPlots() {
     const fid = user.farmer?.farmerId;
@@ -153,11 +154,9 @@ export const useFarmStore = defineStore("farm", () => {
     try {
       const fresh = await http.get<Plot[]>(`/wxapi/plot/my/${fid}`);
       if (user.farmer?.farmerId !== fid) return;
-      const rows = (fresh || []).filter(
-        (p) =>
-          !(p.plotId === 5 && p.plotCode === "LP-WF-005") &&
-          !excludedCropIds.has(p.cropId),
-      );
+      // 展示所有属于当前农户的地块：作物以地块登记的 cropId 为准，
+      // 不再按地块编号或作物名称硬编码隐藏（避免与管理端/数据库显示不一致）。
+      const rows = fresh || [];
       if (JSON.stringify(rows) !== JSON.stringify(plots.value)) {
         plots.value = rows;
         if (!rows.some((p) => p.plotId === selectedId.value)) {
@@ -231,7 +230,6 @@ export const useFarmStore = defineStore("farm", () => {
     loading.value = true;
     error.value = "";
     if (loadedFarmerId !== fid) {
-      excludedCropIds = new Set();
       plots.value = [];
       crops.value = [];
       warnings.value = [];
@@ -244,9 +242,9 @@ export const useFarmStore = defineStore("farm", () => {
       if (demo.value) {
         plots.value = samplePlots.map((p) => ({ ...p }));
         crops.value = [
-          { cropId: 1, cropName: "番茄" },
-          { cropId: 2, cropName: "小麦" },
-          { cropId: 3, cropName: "玉米" },
+          { cropId: 1, cropName: "冬小麦" },
+          { cropId: 2, cropName: "夏玉米" },
+          { cropId: 3, cropName: "黄瓜" },
         ];
         warnings.value = [
           {
@@ -268,19 +266,11 @@ export const useFarmStore = defineStore("farm", () => {
         if (version !== loadVersion) return;
         if (results[0].status === "rejected")
           throw new Error("地块数据加载失败");
-        plots.value = (results[0].value || []).filter(
-          (plot) => !(plot.plotId === 5 && plot.plotCode === "LP-WF-005"),
-        );
+        // 展示当前农户的全部地块，作物以地块登记的 cropId 为准，
+        // 不再硬编码隐藏特定地块或作物（保证与管理端、数据库显示一致）。
+        plots.value = results[0].value || [];
         if (results[1].status === "fulfilled") {
-          const catalog = results[1].value || [];
-          const excluded = new Set(
-            catalog.filter((c) => /黄瓜/.test(c.cropName)).map((c) => c.cropId),
-          );
-          excludedCropIds = excluded;
-          plots.value = plots.value.filter(
-            (plot) => !excluded.has(plot.cropId),
-          );
-          crops.value = catalog.filter((c) => !excluded.has(c.cropId));
+          crops.value = results[1].value || [];
         }
         if (results[2].status === "fulfilled")
           warnings.value = results[2].value || [];

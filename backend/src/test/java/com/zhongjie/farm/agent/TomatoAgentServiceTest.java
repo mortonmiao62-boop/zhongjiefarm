@@ -200,8 +200,34 @@ class TomatoAgentServiceTest {
     @Test void otherCropDoesNotReceiveTomatoEvidence() throws Exception {
         CropTypeService cropService=mock(CropTypeService.class);CropType crop=new CropType();crop.setCropName("玉米");when(cropService.fetchById(4L)).thenReturn(crop);set(agent,"crops",cropService);
         when(model.chat(anyList(),anyList())).thenReturn(json.readTree(tool("retrieve_agronomy_evidence","{\"query\":\"发黄 烧苗\"}")),json.readTree(response("需要核实种肥和积水情况")));
-        AgentRun r=await(agent.start(7L,request()).id);
+        TomatoAgentService.Request req=request(); req.question="黄叶，请安排巡查"; // 不点名作物，走正常检索
+        AgentRun r=await(agent.start(7L,req).id);
         assertFalse(r.evidence.stream().anyMatch(e->e.id.startsWith("TOMATO-")));
         assertTrue(r.evidence.stream().anyMatch(e->e.id.startsWith("CORN-")));
+    }
+
+    @Test void cropMismatchTriggersFollowUpWithoutCallingModel() throws Exception {
+        // 地块登记作物是玉米（cropId=4），问题却点名番茄：服务端应拦截追问，不调用模型、不套用其他作物建议
+        CropTypeService cropService=mock(CropTypeService.class);CropType corn=new CropType();corn.setCropName("玉米");when(cropService.fetchById(4L)).thenReturn(corn);set(agent,"crops",cropService);
+        TomatoAgentService.Request req=request(); req.question="番茄叶片发黄怎么办";
+        AgentRun r=await(agent.start(7L,req).id);
+        assertEquals("needs_input",r.status);
+        assertTrue(r.answer.contains("番茄"));
+        assertTrue(r.answer.contains("玉米"));
+        assertFalse(r.followUps.isEmpty());
+        assertEquals("crop_target",r.followUps.get(0).id);
+        verifyNoInteractions(model);
+    }
+
+    @Test void fallowPlotWithSpecificCropTriggersFollowUp() throws Exception {
+        // 休耕地块问具体作物：同样拦截追问
+        LandPlot fallow=new LandPlot();fallow.setPlotId(1L);fallow.setFarmerId(7L);fallow.setCropId(4L);fallow.setPlotCode("LP-IDLE-002");fallow.setPlotStatus(0);
+        when(plots.fetchById(1L)).thenReturn(fallow);
+        CropTypeService cropService=mock(CropTypeService.class);CropType corn=new CropType();corn.setCropName("玉米");when(cropService.fetchById(4L)).thenReturn(corn);set(agent,"crops",cropService);
+        TomatoAgentService.Request req=request(); req.question="番茄叶片发黄";
+        AgentRun r=await(agent.start(7L,req).id);
+        assertEquals("needs_input",r.status);
+        assertTrue(r.answer.contains("休耕"));
+        verifyNoInteractions(model);
     }
 }
