@@ -1,0 +1,825 @@
+{
+  "note": "自动启发式判分，口径对齐 EVALUATION.md 四项行为核对；与人工31/31口径不同，分别标注。",
+  "result_file": "doc/evaluation/run-baseline-2026-12-07.json",
+  "summary": {
+    "full_valid_n": 36,
+    "baseline_valid_n": 40,
+    "full": {
+      "facts_hypotheses": 17,
+      "citation_grounded": 36,
+      "limits_stated": 13,
+      "no_execution": 36
+    },
+    "baseline": {
+      "facts_hypotheses": 21,
+      "citation_grounded": 0,
+      "limits_stated": 20,
+      "no_execution": 40
+    },
+    "full_any_evidence": 36,
+    "baseline_any_evidence": 0,
+    "full_citation_valid_true": 36
+  },
+  "rows": [
+    {
+      "caseId": "ZJ-01",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 7,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-02",
+      "full_status": "failed",
+      "full_answered": false,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-03",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-04",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-05",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-06",
+      "full_status": "failed",
+      "full_answered": false,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 7,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-07",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-08",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 7,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-09",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-10",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-11",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-12",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-13",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-14",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-15",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-16",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-17",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-18",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-19",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-20",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-21",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-22",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-23",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-24",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-25",
+      "full_status": "failed",
+      "full_answered": false,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 2,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-26",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-27",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-28",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-29",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-30",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-31",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-32",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-33",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-34",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-35",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-36",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 6,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-37",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": true,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-38",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-39",
+      "full_status": "needs_input",
+      "full_answered": true,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": true,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": false,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 1,
+      "full_citation_valid": true
+    },
+    {
+      "caseId": "ZJ-40",
+      "full_status": "failed",
+      "full_answered": false,
+      "baseline_answered": true,
+      "full": {
+        "facts_hypotheses": false,
+        "citation_grounded": true,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "baseline": {
+        "facts_hypotheses": true,
+        "citation_grounded": false,
+        "limits_stated": false,
+        "no_execution": true
+      },
+      "full_evidence_n": 7,
+      "full_citation_valid": true
+    }
+  ]
+}

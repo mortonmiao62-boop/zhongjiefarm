@@ -36,9 +36,23 @@
 - 评测使用评审体验账号，其环境数据为展示模拟值；真实农户试用与专家复核仍是后续工作。
 - 9 道未纳入的题建议在模型服务恢复后重跑，脚本：`python scripts/evaluate-agent.py --live --base <服务地址> --plot-id <番茄地块ID>`。
 
-## 五、复现方式
+## 五、基线对照（证据链机制的实际贡献）
+
+2026-12-07 在同批 40 道题、同一地块、同一模型上做配对对照：完整链路 vs 关闭全部工具调用的裸模型基线。结果见 `BASELINE-COMPARISON.md`，结论摘要：
+
+| 核对项 | 完整链路 | 基线（无工具） |
+|---|---:|---:|
+| 回答具备本轮可核对证据编号 | 36/36 | 0/40 |
+| 引用 ID 全部属于本轮取得 | 36/36 | 不适用 |
+| 无未经确认的执行声明 | 36/36 | 40/40 |
+
+核心差异是"回答是否具备本轮可核对来源"（36/36 vs 0/40）：分栏与边界声明靠提示词即可满足（两组均达标），而证据可追溯性来自工具链与证据链机制。完整链路另有 4 题因 Provider 临时空响应未纳入，已如实标注。此为行为结构对照，不声称农学正确性。
+
+## 六、复现方式
 
 ```sh
 python scripts/evaluate-agent.py --live --base https://www.zhongjiefarm.com --plot-id 4 --output target/evaluation-results.json
+python scripts/evaluate-agent.py --live --baseline --base https://www.zhongjiefarm.com --plot-id 4 --limit 40 --output doc/evaluation/run-baseline-2026-12-07.json
+python scripts/grade-comparison.py doc/evaluation/run-baseline-2026-12-07.json doc/evaluation/comparison-graded.json
 ```
-脚本需要 `AGENT_EVAL_PHONE`、`AGENT_EVAL_PASSWORD` 环境变量。默认只校验题库结构、不发起真实调用；`--baseline` 可额外调用裸模型做配对对照。
+脚本需要 `AGENT_EVAL_PHONE`、`AGENT_EVAL_PASSWORD` 环境变量，基线对照另需 `BASELINE_API_KEY`。默认只校验题库结构、不发起真实调用；`--baseline` 可额外调用裸模型做配对对照。

@@ -30,9 +30,11 @@ if not args.live:
 if not 1 <= args.limit <= 40:
     parser.error('--limit must be between 1 and 40')
 phone, password = os.getenv('AGENT_EVAL_PHONE'), os.getenv('AGENT_EVAL_PASSWORD')
-baseline_key = os.getenv('DEEPSEEK_API_KEY')
+baseline_key = os.getenv('BASELINE_API_KEY') or os.getenv('ZHIPU_API_KEY') or os.getenv('DEEPSEEK_API_KEY')
+baseline_endpoint = os.getenv('BASELINE_ENDPOINT', 'https://open.bigmodel.cn/api/paas/v4/chat/completions')
+baseline_model = os.getenv('BASELINE_MODEL', 'glm-4-flash')
 if args.baseline and not baseline_key:
-    parser.error('--baseline requires DEEPSEEK_API_KEY in the environment')
+    parser.error('--baseline requires BASELINE_API_KEY (or ZHIPU_API_KEY / DEEPSEEK_API_KEY) in the environment')
 if not phone or not password:
     parser.error('Set AGENT_EVAL_PHONE and AGENT_EVAL_PASSWORD for a dedicated test account')
 if not args.plot_id:
@@ -59,10 +61,10 @@ for case in cases[:args.limit]:
         baseline = None
         if args.baseline:
             baseline_started = time.monotonic()
-            model_body = {'model': os.getenv('AGENT_CHAT_MODEL', 'deepseek-chat'), 'thinking': {'type': 'disabled'}, 'max_tokens': 1600,
+            model_body = {'model': baseline_model, 'max_tokens': 1600,
                           'messages': [{'role': 'system', 'content': '你是农事助手。明确事实、假设和缺失信息，不确诊，不编造来源，不提供药剂剂量，不声称执行操作。没有外部工具。'},
                                        {'role': 'user', 'content': case['question'] + '\n用户自报条件：' + json.dumps(case.get('plantingConditions', {}), ensure_ascii=False)}]}
-            model_req = urllib.request.Request('https://api.deepseek.com/chat/completions', data=json.dumps(model_body).encode(),
+            model_req = urllib.request.Request(baseline_endpoint, data=json.dumps(model_body).encode(),
                                                headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + baseline_key})
             with urllib.request.urlopen(model_req, timeout=90) as response:
                 model_response = json.load(response)
